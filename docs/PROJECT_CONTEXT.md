@@ -1,0 +1,140 @@
+# AI Document Assistant – Project Context
+
+Living notes for this project. Read this first in any new session, then continue the discussion.
+Update this file after every decision.
+
+## Status
+
+- **Phase:** building. Owner said "go ahead" on 31 Dec 2026. At the owner's request Kiro chose all the open decisions (#8–#22 below); the owner may override any of them.
+- **Milestone 0 (skeleton + CI): built and verified locally** on 31 Dec 2026: backend `mvnw verify` (1 test) passes and the jar starts with health UP on 8090; Angular tests (2) and production build pass; `dev-up.ps1` creates, re-runs and restarts all three helper services in Windows PowerShell 5.1. **Not committed yet** (the owner does all git actions); CI hasn't run on GitHub yet.
+- Next: milestone 1 (walking skeleton).
+
+## Built so far (milestone 0)
+
+- `backend/`: single Spring Boot 4.2.1 app (Java 25), base package `io.github.arfathabbas.docassist`, artifact `docassist-backend`. Spring AI BOM 2.1.1 imported (no AI starters yet). Port **8090** (`SERVER_PORT`), virtual threads on, `/actuator/health` test. JaCoCo report on `verify`; Mockito loaded as a Java agent. Maven wrapper (Maven 3.9.16), same as the trading repo.
+- `frontend/`: Angular 22.3 (CLI 22.3.2), standalone, zoneless, SCSS, routing, no SSR, Vitest. Placeholder page. Dev-server proxy sends `/api` to 8090. Analytics off.
+- `docker-compose.yml` + `scripts/dev-up.ps1` / `dev-down.ps1` / `podman-common.ps1` (containers `da-postgres`, `da-s3`, `da-keycloak`; volumes `da-*-data`):
+  - Postgres `pgvector/pgvector:1.0.0-pg18` (Postgres 18.7, pgvector 1.0.0 available; the extension is created by Flyway in milestone 1) on **5433**, `docassist`/`docassist`.
+  - SeaweedFS `chrislusf/seaweedfs:4.59` `mini -dir=/data`, S3 API on **8333**. Setting `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY` (`docassist`/`docassist-secret`) turns authentication on (anonymous requests get 403; without a key SeaweedFS allows everything). Health check `GET /healthz`. ~100–170 MB RAM.
+  - Keycloak `quay.io/keycloak/keycloak:26.8.4` `start-dev` on **8180**, admin `admin`/`admin`, heap capped at 512 MB (~600–825 MB RAM). Readiness via the management port 9000 (`/health/ready`) using bash `/dev/tcp`, since the image has no curl. Realm import comes in milestone 4.
+  - Ports chosen so this project runs alongside trading-dashboard (Postgres 5432, apps 8080/8081). Overridable with `POSTGRES_PORT`, `S3_PORT`, `KEYCLOAK_PORT`.
+- `.github/workflows/ci.yml`: backend `mvnw verify` (Temurin 25) + coverage artifact; frontend `npm ci`, tests, build (Node 24). Copied from the trading repo.
+- Root `README.md`, `.gitignore`, `.gitattributes` (LF in repo, CRLF for `.cmd`/`.ps1`).
+
+## About the owner
+
+- Full-stack developer, 4+ years: Angular, Java, AWS. Job hunting for fintech and backend roles.
+- Building 3 complex portfolio projects for the resume, one per GitHub repo, worked on in parallel in separate workspaces:
+  1. `invoice-financing-platform`: Spring Boot trade-finance API (separate repo, `C:\Personal\Invoice-financing-platform`).
+  2. **`ai-document-assistant`: this repo.** The owner's proof of GenAI skills: a real version of a hackathon proof-of-concept they built.
+  3. `trading-dashboard`: Angular real-time dashboard + Spring Boot order matching engine (separate repo, `C:\Personal\Trading-Dashboard`).
+- Every tool must solve a real problem in the project, so the owner can defend it in interviews.
+
+## How to work with the owner
+
+- Explain in plain, simple terms with everyday examples. Define technical terms on first use.
+- Ask 1–2 questions at a time, as A/B/C options plus "D. Not sure, explain more", with a recommendation and the reason.
+- Keep answers concise.
+
+## What this project is
+
+A full-stack app: users upload PDFs, ask questions, and get answers with **citations** to the exact source passages.
+
+### Agreed scope
+
+- **Upload and processing pipeline**: text extraction, chunking, embeddings, stored in **Postgres with pgvector**.
+- **RAG API** in Spring Boot that calls an LLM on a **free tier** (not AWS Bedrock, which isn't free).
+- **Streaming chat UI** in Angular (answers appear word by word).
+- **Authentication** (self-hosted Keycloak, JWT) and **per-user document isolation** (a user can never see or retrieve another user's documents).
+- **Async ingestion** so big uploads don't block the user.
+
+## Decisions already made (apply to all 3 projects)
+
+| # | Decision | Reason |
+|---|---|---|
+| 1 | Backend: **Java + Spring Boot** only (no Quarkus). Maven. Use the current LTS Java and the current stable Spring Boot | Matches job-ad keywords |
+| 2 | Frontend: **Angular**, in its own `frontend/` folder with its own `package.json` and build | Separate deployable unit |
+| 3 | **One repo** for this project: `backend/`, `frontend/`, `docker-compose.yml`, `docs/`, `README.md`. Public on GitHub (`github.com/arfath-abbas/AI-document-assistant`) | One link, one README, one `compose up` for recruiters |
+| 4 | **Free tiers only** for running and hosting | Owner is job hunting |
+| 5 | Local dev: Spring Boot and Angular run directly (`mvn spring-boot:run`, `ng serve`). **Podman** (already installed, free) runs only the helper services (Postgres + pgvector, Keycloak, a queue if needed), plus Testcontainers. Our own apps are containerised only for deployment | Helper services don't run well natively on Windows |
+| 6 | Repo lives at `C:\Personal\AI-document-assistant` | Outside the work OneDrive folder |
+| 7 | The shared server setup is decided in the **invoice-financing** workspace, not here | Avoids 3 workspaces designing it separately |
+
+## Project decisions (chosen by Kiro at the owner's request, 31 Dec 2026; owner may override)
+
+| # | Decision | Options considered | Reason |
+|---|---|---|---|
+| 8 | **Chat model (LLM):** Gemini API free tier, current **Flash-Lite** model, as the main provider. **Groq** (`gpt-oss-120b`, OpenAI-compatible API) as the **fallback** when Gemini returns "quota used up" (HTTP 429) or is down before the first word is sent. Model names live in config, not code | Gemini only; Groq only; both with fallback | Flash-Lite gives the most free requests (~500/day, measured); Groq adds ~100/day and is very fast. Running out of free quota is a real problem here, and the fallback is an interview talking point |
+| 9 | **Embeddings:** open-source **`bge-small-en-v1.5`** (384 numbers per passage, English) run **inside the Spring Boot app** via ONNX (Spring AI Transformers embedding model). Queries get the model's recommended search prefix | Gemini Embedding 2 (free, ~1,000 requests/day); Voyage AI (200M free tokens once, then paid); local model | No quota or cost for uploads, works offline and in CI, and passages are turned into numbers on our own server. Costs ~200–300 MB RAM. Changing the model later means re-processing all documents, so it's fixed early. Check that it runs on the arm64 image in milestone 1 |
+| 10 | **Spring AI 2.1.x** (2.1.1 at time of writing; matches Spring Boot 4.2) for model calls: `ChatClient`, streaming, retries, the Gemini and OpenAI-compatible (Groq) clients, ONNX embeddings, PDF reading, evaluators. **Our own SQL** (`JdbcClient` + Flyway) for the passages table instead of Spring AI's `PgVectorStore` | Spring AI fully; plain HTTP calls to each API; Spring AI for models + own SQL for storage | Spring AI is a job-ad keyword and saves glue code. Own SQL gives us control of the table: owner column, row-level security, hybrid search (#13, #15) |
+| 11 | **Vectors in self-hosted Postgres 18 + pgvector 1.0** (`pgvector/pgvector` image), one Postgres on the shared server with a separate database per project; Podman locally; Testcontainers in tests. HNSW index (a fast "nearest neighbour" index) | Neon free plan (1 GB, sleeps when idle, ships pgvector 0.8); self-hosted | Neon's pgvector 0.8 silently returns too few results when filtering by user unless tuned; 1.0 fixes this by default. No size cap or wake-up delay; the shared server runs Postgres anyway |
+| 12 | **Ingestion queue: a jobs table in Postgres**, picked up by worker threads inside the same Spring Boot app with `SELECT … FOR UPDATE SKIP LOCKED` (each worker grabs a different job without waiting). Retries with back-off (max 3), and a lease time so a job left by a crashed worker is picked up again. 1–2 workers (embedding is CPU-heavy on a 2-CPU server). **Progress**: each document has a status (Uploaded → Reading → Embedding → Ready / Failed with a reason) and pages done / total, pushed to the browser over the same SSE mechanism as #15 | Kafka; Spring `@Async` (lost on restart); Postgres jobs table | Survives restarts, needs no extra service, easy to test. The other two projects already show Kafka; this shows a different, well-known pattern |
+| 13 | **Original PDFs in object storage via the S3 API** (AWS SDK v2): **Oracle Object Storage** (Always Free 20 GB, S3-compatible) when hosted; **SeaweedFS** (S3-compatible, single container) locally and in Testcontainers. Postgres keeps only metadata and passages | Postgres `bytea`; server disk; Cloudflare R2; Oracle Object Storage; MinIO (archived in April 2026, no images) | Files survive a server rebuild; same S3 code everywhere; S3 is a job-ad keyword. The 20 GB is shared with the other projects, so per-user limits apply (#17) |
+| 14 | **Reading and splitting PDFs:** Apache PDFBox, page by page. Passages of ~350 words (well under the model's 512-token limit) with ~15% overlap, split at paragraph/sentence boundaries and **never across a page break**, so each passage has one exact page number. Store page, position on the page and text. PDFs with no selectable text (scans) are rejected with a clear message (OCR is a stretch goal) | Fixed-size splits; page-aware paragraph splits; one passage per page | Exact page numbers make citations precise and the "open at page" feature simple |
+| 15 | **Retrieval + citations:** **hybrid search** = pgvector similarity + Postgres full-text search, merged with Reciprocal Rank Fusion (a simple way to combine two ranked lists); top ~6 passages, always filtered by the user (and optionally by chosen documents). The prompt numbers the passages and asks the model to cite like `[2]`; the backend **drops citation numbers that weren't in the passages**. If nothing relevant is found, the app says so instead of guessing. Passages are treated as data in the prompt (a document may contain "ignore your instructions" text). UI: citation chips → side panel with the passage text and page → **open the PDF at that page with the passage highlighted** (pdf.js, Apache 2.0). Hybrid stays only if the quality measurements (#18) show it helps | Vector-only search; hybrid | Full-text catches exact words that vectors miss (names, invoice numbers, codes). Checkable citations are the project's main feature |
+| 16 | **Streaming answers: Server-Sent Events (SSE)** (a one-way stream from server to browser over normal HTTP). The browser uses `fetch` with a POST body and the JWT header (the built-in `EventSource` can't send headers). Events: `token`, `citations`, `done`, `error`. Spring MVC on virtual threads returning Spring AI's streamed `Flux`. Answers are shown as **sanitised Markdown** | SSE; WebSocket | Answers only flow one way, so SSE is the simpler fit; the trading project already shows WebSocket. Sanitising stops a malicious document from injecting HTML into the page |
+| 17 | **Users and isolation:** **Keycloak** (one shared instance on the server, its own realm `docassist`), with self-sign-up (no email check) and **"Sign in with GitHub"**. Angular logs in with Authorization Code + PKCE (the standard secure login flow for browser apps); the backend is a Spring Security OAuth2 resource server checking the JWT. Isolation in **two layers**: every query filters by the user's id from the JWT, and **Postgres row-level security** (the database itself hides other users' rows) as a safety net. Object keys are prefixed by user id. Integration tests prove user B can't list, read, search or cite user A's documents. A **"Try with a sample PDF"** button for first-time visitors | Keycloak; own guest login (as in trading); Keycloak + GitHub login | Keycloak is already in the agreed scope and shared with invoice-financing, so its ~1–1.5 GB RAM is paid once. GitHub login keeps sign-up quick for recruiters. Two layers of isolation is a strong security story |
+| 18 | **Limits** (numbers in config): PDF ≤ 20 MB and ≤ 300 pages; ≤ 10 documents per user; ≤ 30 questions per user per day and 1 question at a time; a **global daily cap** kept below the free LLM quotas, after which users see "Today's free demo quota is used up, try tomorrow" instead of errors. Accounts inactive for 30 days are deleted with their files and passages. Counters stored in Postgres | Per-user limits only; per-user + global caps | Keeps one heavy visitor from using up the free quotas or the shared 20 GB |
+| 19 | **Measuring answer quality:** a golden set of 3 public-domain/openly licensed PDFs with ~50 questions, each with the expected page(s), plus ~10 questions the documents can't answer. **Retrieval** (hit rate @5 = right page in the top 5; MRR = how high it ranks) runs in **CI on every push** (local embeddings, so no quota) and fails the build below a set score. **Answers** (citations point to expected pages, refusals on unanswerable questions, faithfulness judged by an LLM via Spring AI evaluators) run on demand, because they use free quota. Also measure ingestion seconds per page, time to first word and total answer time (p50/p95). Results go in `docs/` and the README | Manual spot checks; automated golden set | Gives real numbers for the README and resume, and stops quality getting worse unnoticed |
+| 20 | **Visual style: "reading room"**: warm paper-coloured light theme plus a "night reading" dark theme (follows the device, toggle remembered in the browser), own design tokens (CSS variables), Angular CDK for behaviour only (no Material look). Fonts (free): **Source Serif 4** for headings and answers, **IBM Plex Sans** for the interface, **IBM Plex Mono** for page references. Ink-blue accent; citations look like **highlighter marks** in the answer and in the PDF. Three panes: library (left), conversation (centre), source viewer (right, slides in); tabs on mobile. WCAG AA contrast in both themes | Dark terminal (already used by trading); clean SaaS template; reading room | Fits a document app, looks clearly different from the trading project and from generic templates |
+| 21 | **Order of work: walking skeleton first**, then widen (see Milestones). CI from milestone 0 | Layer by layer; UI first with fake data; walking skeleton | Proves the whole pipeline early, same approach as the trading project |
+| 22 | **Shape:** one Spring Boot app (`backend/`, modules as packages: documents, ingestion, retrieval, chat, users), with the ingestion workers and embedding model inside it. Angular: latest stable (22.x at time of writing), standalone, zoneless, Vitest; Playwright for end-to-end tests | One app; separate ingestion service | Two JVMs would cost more RAM on the shared server; the job table (#12) lets ingestion move to its own process later if needed |
+
+## Quality bar (agreed)
+
+- Unit tests, Testcontainers integration tests, end-to-end tests, 80%+ backend coverage (JaCoCo).
+- OpenAPI docs, Docker/OCI images (arm64-compatible), GitHub Actions CI.
+- README with an architecture diagram, a 2-minute demo video/GIF and measured numbers (e.g. ingestion time per page, answer latency, retrieval quality).
+- A distinctive visual identity, not a generic template look.
+- Resume line written only after it's built and measured, e.g. "Built a full-stack document Q&A app (Angular, Spring Boot, pgvector, [LLM provider]) with streaming answers and source citations."
+
+## Free hosting facts (checked during planning; re-check before relying on them)
+
+- LLM (checked 31 Dec 2026): Gemini free tier, measured by users at ~5 requests/min and 20/day on Flash, ~15/min and 500/day on Flash-Lite; Google no longer publishes the numbers (see the AI Studio rate-limit page per project). Gemini's free tier may use prompts to improve Google's products, so the README must say "don't upload sensitive documents". Groq free plan: `gpt-oss-120b`, `gpt-oss-20b`, `qwen3.8-27b`, about 100 requests/day and 200K tokens/day each (down from ~1,000/day; Llama models left the free tier in Aug 2026). Mistral no longer gives free API keys (Nov 2026).
+- Embeddings: Gemini Embedding 2 is free (~1,000 requests/day); Voyage AI gives 200M tokens once; OpenAI has no free tier. We run our own (#9).
+- Spring AI 2.0.x supports Spring Boot 4.0/4.1; **2.1.x is built on Spring Boot 4.2** (2.1.1 released 18 Dec 2026).
+- Postgres: Neon free plan (supports pgvector, but ships 0.8.x), or self-hosted. pgvector **1.0** (8 Dec 2026) turns on iterative HNSW scans by default, fixing "filtered search returns too few rows"; needs Postgres 15+.
+- Object storage: Oracle Always Free includes 20 GB object storage with an S3-compatible API. MinIO community edition is archived (no images since Oct 2025); local S3 alternatives: SeaweedFS, Garage, RustFS.
+- Keycloak needs roughly 1–1.5 GB RAM per instance (Keycloak sizing guide ~1,250 MB), so share one instance across projects.
+- Backends + Keycloak: one Oracle Cloud Always Free ARM server (2 CPU / 12 GB RAM since June 2026), **shared by all 3 projects**. Keep JVM memory lean and images arm64-compatible. Don't set up cloud hosting until asked.
+- No managed Kafka on a free tier (Aiven's free Kafka is retired on 16 Jan 2027). If Kafka is needed, self-host it.
+- Frontend: Cloudflare Pages / Netlify / GitHub Pages.
+- AWS: new accounts get up to $200 in credits, and the free plan closes after 6 months, so use it only for short demos.
+- Render free services sleep after 15 idle minutes, so they're not suitable.
+- CI: GitHub Actions (free for public repos). Images: GitHub Container Registry.
+
+## Local environment (checked)
+
+- JDK 25 LTS (`JAVA_HOME` = `C:\Users\615046875\.jdks\ms-25.0.4.1`, not on PATH), Maven 3.9.16, Node 24.21, npm 11.19.
+- Angular CLI is not installed globally (use `npx`).
+- Podman at `%LOCALAPPDATA%\Programs\Podman` (not on PATH), WSL2 machine `podman-machine-default`.
+- The laptop sits behind Zscaler, so network CLI tools may need the CA bundle. Maven: `MAVEN_OPTS` pointing at a truststore copy with the Zscaler root (`%TEMP%\cacerts-zscaler`). npm/npx: `NODE_EXTRA_CA_CERTS`.
+- **Podman has no compose provider** on this laptop; use `scripts/dev-up.ps1`. Keep `docker-compose.yml` in step with it. In Windows PowerShell 5.1, don't put double quotes inside arguments passed to `podman` (5.1 doesn't escape them). PowerShell 7 isn't installed.
+- The AWS CLI v2 is installed and works against SeaweedFS with `--endpoint-url http://localhost:8333`.
+
+## Milestones (Kiro's proposed order, #21)
+
+0. Repo skeleton (`backend/`, `frontend/`, `docker-compose.yml`, `scripts/dev-up.ps1`/`dev-down.ps1` for Postgres+pgvector, SeaweedFS, Keycloak), GitHub Actions CI.
+1. **Walking skeleton** (no login yet): upload one PDF → PDFBox → passages → local embeddings → pgvector → ask → plain (non-streamed) answer from Gemini with `[n]` citations and page numbers. Check the ONNX model runs on an arm64 image.
+2. Streaming chat (SSE) and a basic Angular chat screen.
+3. Async ingestion: Postgres job queue, retries, progress statuses in the UI, originals in S3-compatible storage.
+4. Login and isolation: Keycloak realm, GitHub login, Angular PKCE, resource server, row-level security, isolation integration tests.
+5. Retrieval quality: golden set, evaluation harness, CI retrieval gate, hybrid search (kept only if it measures better).
+6. UI: reading-room design, citation side panel, PDF viewer with highlighted passage, themes, sample-PDF button.
+7. Limits and resilience: per-user and global caps, Groq fallback, friendly quota messages, inactive-account cleanup.
+8. Quality: Playwright e2e, 80%+ JaCoCo, OpenAPI, accessibility pass, Lighthouse, measured numbers.
+9. Deploy (arm64 images on GHCR, frontend on Cloudflare Pages, backend on the shared Oracle server once it exists), README with diagram, demo GIF, resume line.
+
+Stretch goals: OCR for scanned PDFs, follow-up questions that use earlier turns of the conversation.
+
+## Needs agreeing with the invoice-financing workspace (shared server owner)
+
+- The shared Postgres must use an image with **pgvector 1.0** (e.g. `pgvector/pgvector:pg18`), one database per project.
+- One shared **Keycloak** with a realm per project.
+- The 20 GB Oracle Object Storage is shared (invoice-financing also stores files): agree a split.
+
+## Open decisions (left for later design steps)
+
+- Exact numbers for limits (#18) and the CI retrieval score threshold (#19), set after the first measurements.
+- Which 3 public PDFs make up the golden set.
+- Whether answers keep a conversation history (stretch goal) and how long chats are stored.

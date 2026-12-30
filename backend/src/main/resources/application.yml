@@ -1,0 +1,15 @@
+spring:
+  application:
+    name: docassist
+  threads:
+    virtual:
+      # Streamed answers (SSE) hold a request open for seconds; virtual threads keep that cheap
+      enabled: true
+server:
+  # 8080/8081 are used by the trading-dashboard services, so both projects can run side by side
+  port: ${SERVER_PORT:8090}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

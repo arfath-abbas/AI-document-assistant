@@ -1,0 +1,67 @@
+# Helper services for local development: Postgres with pgvector, SeaweedFS (S3-compatible
+# file storage) and Keycloak (login). Our own apps run directly (mvn spring-boot:run,
+# ng serve); see README.
+#
+# Ports bind to 127.0.0.1 only, so nothing is reachable from the network. The default host
+# ports avoid the trading-dashboard project's (Postgres 5432, apps 8080/8081), so both can
+# run at once. Override one if needed, e.g. POSTGRES_PORT=5434.
+# All credentials below are for local development only.
+name: ai-document-assistant
+services:
+  postgres:
+    image: docker.io/pgvector/pgvector:1.0.0-pg18
+    environment:
+      POSTGRES_DB: docassist
+      POSTGRES_USER: docassist
+      POSTGRES_PASSWORD: docassist
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      # Postgres 18+ images expect the volume at /var/lib/postgresql
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docassist -d docassist"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  s3:
+    image: docker.io/chrislusf/seaweedfs:4.59
+    # "mini" runs every SeaweedFS part in one process, including the S3 API on 8333.
+    command: ["mini", "-dir=/data"]
+    environment:
+      # Setting a key turns authentication on; without one, anyone could read and write.
+      AWS_ACCESS_KEY_ID: docassist
+      AWS_SECRET_ACCESS_KEY: docassist-secret
+    ports:
+      - "127.0.0.1:${S3_PORT:-8333}:8333"
+    volumes:
+      - s3-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf -o /dev/null http://localhost:8333/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    # Dev mode: plain HTTP and a built-in file database. The hosted setup uses "start".
+    command: ["start-dev"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: "true"
+      JAVA_OPTS_KC_HEAP: "-Xmx512m"
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-8180}:8080"
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+    healthcheck:
+      # The image has no curl; ask the management port (9000) with bash's /dev/tcp.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+volumes:
+  postgres-data:
+  s3-data:
+  keycloak-data:
