@@ -1,0 +1,87 @@
+package io.github.arfathabbas.docassist.ingestion;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.io.IOUtils;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.springframework.stereotype.Component;
+
+/** Reads the text of a PDF page by page with Apache PDFBox. */
+@Component
+public class PdfTextExtractor {
+
+    private static final byte[] PDF_MAGIC = {'%', 'P', 'D', 'F', '-'};
+
+    private final IngestionProperties properties;
+
+    public PdfTextExtractor(IngestionProperties properties) {
+        this.properties = properties;
+    }
+
+    /** Text of one page; {@code number} starts at 1. */
+    public record PageText(int number, String text) {
+    }
+
+    /**
+     * Returns the text of every page, in order.
+     *
+     * @throws RejectedPdfException if the file isn't a readable PDF, is password-protected,
+     *                              has too many pages or contains no selectable text
+     */
+    public List<PageText> extract(byte[] pdf) {
+        if (!startsWithMagic(pdf)) {
+            throw new RejectedPdfException("The file is not a PDF.");
+        }
+        // Temp-file stream cache: large embedded images or fonts go to disk, not the heap.
+        try (PDDocument document = Loader.loadPDF(pdf, "", null, null, IOUtils.createTempFileOnlyStreamCache())) {
+            int pages = document.getNumberOfPages();
+            if (pages == 0) {
+                throw new RejectedPdfException("The PDF has no pages.");
+            }
+            if (pages > properties.maxPages()) {
+                throw new RejectedPdfException(
+                        "The PDF has " + pages + " pages; the limit is " + properties.maxPages() + ".");
+            }
+            PDFTextStripper stripper = new PDFTextStripper();
+            // One newline per line and a blank line after each paragraph PDFBox detects,
+            // so the splitter can keep paragraphs apart.
+            stripper.setLineSeparator("\n");
+            stripper.setParagraphEnd("\n");
+            List<PageText> result = new ArrayList<>(pages);
+            boolean anyText = false;
+            for (int page = 1; page <= pages; page++) {
+                stripper.setStartPage(page);
+                stripper.setEndPage(page);
+                String text = stripper.getText(document);
+                anyText |= !text.isBlank();
+                result.add(new PageText(page, text));
+            }
+            if (!anyText) {
+                throw new RejectedPdfException(
+                        "The PDF has no selectable text (it may be a scan). Scanned PDFs aren't supported yet.");
+            }
+            return result;
+        } catch (InvalidPasswordException e) {
+            throw new RejectedPdfException("The PDF is password-protected.", e);
+        } catch (IOException e) {
+            throw new RejectedPdfException("The PDF could not be read; it may be damaged.", e);
+        }
+    }
+
+    private static boolean startsWithMagic(byte[] bytes) {
+        if (bytes == null || bytes.length < PDF_MAGIC.length) {
+            return false;
+        }
+        for (int i = 0; i < PDF_MAGIC.length; i++) {
+            if (bytes[i] != PDF_MAGIC[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+}

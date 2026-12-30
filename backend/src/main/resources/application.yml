@@ -5,6 +5,45 @@ spring:
     virtual:
       # Streamed answers (SSE) hold a request open for seconds; virtual threads keep that cheap
       enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/docassist}
+    username: ${DB_USER:docassist}
+    password: ${DB_PASSWORD:docassist}
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 21MB
+  mvc:
+    problemdetails:
+      enabled: true
+  ai:
+    model:
+      # Which Spring AI model types to switch on. Only Gemini chat is used; embeddings run
+      # locally (see docassist.embedding), so Google's embedding, image, audio etc. stay off.
+      chat: google-genai
+      embedding:
+        text: none
+        multimodal: none
+      image: none
+      audio:
+        speech: none
+        transcription: none
+      moderation: none
+      decision: none
+    google:
+      genai:
+        # Free key from Google AI Studio. Set GEMINI_API_KEY in your environment, never in a file.
+        api-key: ${GEMINI_API_KEY:}
+        chat:
+          model: ${GEMINI_CHAT_MODEL:gemini-3.5-flash-lite}
+          temperature: 0.2
+    retry:
+      # The default (10 tries, backing off up to 3 minutes) would leave the user waiting.
+      max-attempts: 2
+      backoff:
+        initial-interval: 1s
+        multiplier: 2
+        max-interval: 5s
 server:
   # 8080/8081 are used by the trading-dashboard services, so both projects can run side by side
   port: ${SERVER_PORT:8090}
@@ -13,3 +52,23 @@ management:
     web:
       exposure:
         include: health,info
+docassist:
+  embedding:
+    model-dir: ${DOCASSIST_MODEL_DIR:${user.home}/.cache/docassist/models/bge-small-en-v1.5}
+    # Pinned to one revision of BAAI/bge-small-en-v1.5 (MIT licence) and checked by SHA-256
+    model-url: https://huggingface.co/BAAI/bge-small-en-v1.5/resolve/5c38ec7c405ec4b44b94cc5a9bb96e735b38267a/onnx/model.onnx
+    model-sha256: 828e1496d7fabb79cfa4dcd84fa38625c0d3d21da474a00f08db0f559940cf35
+    tokenizer-url: https://huggingface.co/BAAI/bge-small-en-v1.5/resolve/5c38ec7c405ec4b44b94cc5a9bb96e735b38267a/tokenizer.json
+    tokenizer-sha256: d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66
+    dimensions: 384
+    max-tokens: 512
+    batch-size: 16
+    threads: ${DOCASSIST_EMBEDDING_THREADS:0}
+    query-prefix: "Represent this sentence for searching relevant passages: "
+  ingestion:
+    max-pages: 300
+    # ~250 words is roughly 330 tokens, well inside the model's 512-token limit
+    target-words: 250
+    overlap-words: 40
+  chat:
+    top-k: 6

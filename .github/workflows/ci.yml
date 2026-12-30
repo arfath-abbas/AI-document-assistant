@@ -14,8 +14,18 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend (Maven)
-    runs-on: ubuntu-latest
+    # Also on ARM: the hosted server is an arm64 machine, and the embedding model runs
+    # through native ONNX Runtime and tokenizer libraries, so prove they work there too.
+    name: Backend (Maven, ${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     defaults:
       run:
         working-directory: backend
@@ -26,10 +36,16 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      - name: Cache embedding model
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/docassist/models
+          # Change the key when the pinned model revision in application.yml changes
+          key: embedding-model-bge-small-en-v1.5-5c38ec7
       - name: Build and test
         run: sh ./mvnw -B verify
       - name: Upload coverage reports
-        if: always()
+        if: always() && matrix.arch == 'x64'
         uses: actions/upload-artifact@v7
         with:
           name: jacoco-reports
