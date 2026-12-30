@@ -8,8 +8,8 @@ import {
   signal,
 } from '@angular/core';
 
-import { citationFromClick, renderAnswer } from './answer-html';
-import { Turn } from './chat-store';
+import { citationFromClick, renderAnswer } from '../rendering/answer-html';
+import { Turn } from '../state/chat-store';
 
 /** One question, its answer (streamed in), and the sources the answer cites. */
 @Component({

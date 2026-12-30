@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
-import { Turn } from './chat-store';
+import { Turn } from '../state/chat-store';
 import { ChatTurnView } from './chat-turn';
 
 const DONE: Turn = {

@@ -1,10 +1,10 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Subscription, takeWhile } from 'rxjs';
 
-import { AnswersApi } from '../api/answers-api';
-import { DocumentsApi } from '../api/documents-api';
-import { Citation, DocumentSummary } from '../api/models';
-import { problemMessage } from '../api/problem';
+import { AnswersApi } from '@core/api/answers-api';
+import { DocumentsApi } from '@core/api/documents-api';
+import { Citation, DocumentSummary } from '@core/api/models';
+import { problemMessage } from '@core/http/problem';
 
 export type TurnStatus = 'streaming' | 'done' | 'error' | 'stopped';
 

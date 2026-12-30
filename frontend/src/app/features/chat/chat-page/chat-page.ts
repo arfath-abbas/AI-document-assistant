@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 
-import { ChatStore } from './chat-store';
-import { ChatTurnView } from './chat-turn';
-import { DocumentPanel } from './document-panel';
+import { ChatTurnView } from '../chat-turn/chat-turn';
+import { DocumentPanel } from '../document-panel/document-panel';
+import { ChatStore } from '../state/chat-store';
 
 /** The main screen: documents on the left, the conversation on the right. */
 @Component({

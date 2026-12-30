@@ -21,6 +21,21 @@ Update this file after every decision.
 - Splitter fix found on the real IRS PDF: words broken at line ends with a **soft hyphen (U+00AD)** or U+2010 came out as "Thurs- day"; now joined, and leftover soft hyphens removed. Documents uploaded before this fix keep the old text (re-upload to fix).
 - `frontend/` (basic screen; the full "reading room" design is milestone 6): `ChatPage` (lazy route) with `DocumentPanel` (upload button, list with checkboxes to limit the search, upload errors from problem details) and `ChatTurnView` (question, streamed answer, "Searching your documents…", Stop, sources as `<details>` with file, page and passage text; clicking a `[n]` marker opens its source). State in `ChatStore` (signals); one question at a time. `AnswersApi` streams with **HttpClient + fetch backend + `reportProgress`** (not `EventSource`, which can't POST or send the Authorization header needed in milestone 4) and its own `SseParser`. Answers rendered with **marked 18** (MIT): raw HTML tokens are escaped, then Angular's `[innerHTML]` sanitiser runs; `[n]` become `<a class="cite" href="#cite-n">` handled by a click listener. Design tokens (CSS variables) in `styles.scss` for milestone 6 to build on.
 - Dev server now on **port 4201** (`angular.json`), because the trading-dashboard dev server uses 4200.
+- **Frontend folder layout (owner asked for it: no crowded folders):** organised by role and feature, one folder per component (its `.ts`, `.html`, `.scss`, `.spec.ts`), at most ~4 files per folder. Import aliases `@core/*` and `@features/*` (`tsconfig.json` `paths`) instead of long `../../../` paths; imports inside a feature stay relative. Keep this pattern for new code:
+  ```
+  src/app/
+    app.ts|html|scss|spec.ts, app.config.ts, app.routes.ts   (shell, providers, routes)
+    core/                     app-wide, no UI
+      api/                    backend calls + JSON shapes: models, documents-api, answers-api (+spec)
+      http/                   HTTP helpers: problem (error messages), sse-parser (+specs)
+    features/
+      chat/                   the chat screen
+        chat-page/            page component (lazy route), composes the parts below
+        chat-turn/            one question + streamed answer + sources (+spec)
+        document-panel/       upload button + document list
+        state/                chat-store (signals) (+spec)
+        rendering/            answer-html: Markdown + citation links (+spec)
+  ```
 - Measured: Gemini 3.5 Flash-Lite takes ~1.5–6 s to the first piece (it "thinks" first), then a short answer arrives within ~0.3 s. Setting the thinking level to MINIMAL or LOW made no consistent difference over 3 tries each, so left at the default.
 
 ## Built so far (milestone 1)

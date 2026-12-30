@@ -2,9 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { Subject, of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 
-import { AnswersApi } from '../api/answers-api';
-import { DocumentsApi } from '../api/documents-api';
-import { AnswerEvent, DocumentSummary } from '../api/models';
+import { AnswersApi } from '@core/api/answers-api';
+import { DocumentsApi } from '@core/api/documents-api';
+import { AnswerEvent, DocumentSummary } from '@core/api/models';
+
 import { ChatStore } from './chat-store';
 
 const DOC: DocumentSummary = {

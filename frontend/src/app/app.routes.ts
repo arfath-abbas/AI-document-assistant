@@ -4,7 +4,7 @@ export const routes: Routes = [
   {
     path: '',
     title: 'AI Document Assistant',
-    loadComponent: () => import('./chat/chat-page').then((m) => m.ChatPage),
+    loadComponent: () => import('@features/chat/chat-page/chat-page').then((m) => m.ChatPage),
   },
   { path: '**', redirectTo: '' },
 ];

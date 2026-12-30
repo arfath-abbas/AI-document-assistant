@@ -2,9 +2,10 @@ import { HttpClient, HttpEvent, HttpEventType, HttpHeaders } from '@angular/comm
 import { Injectable, inject } from '@angular/core';
 import { EMPTY, Observable, catchError, concatMap, from, of } from 'rxjs';
 
+import { problemMessage } from '@core/http/problem';
+import { SseMessage, SseParser } from '@core/http/sse-parser';
+
 import { Answer, AnswerEvent } from './models';
-import { problemMessage } from './problem';
-import { SseMessage, SseParser } from './sse-parser';
 
 const CUT_OFF = 'The answer was cut off. Please try again.';
 

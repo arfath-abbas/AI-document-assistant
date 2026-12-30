@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 
-import { ChatStore } from './chat-store';
+import { ChatStore } from '../state/chat-store';
 
 /** Upload button and the list of documents, with checkboxes to limit the search. */
 @Component({
