@@ -1,5 +1,6 @@
 package io.github.arfathabbas.docassist.web;
 
+import io.github.arfathabbas.docassist.chat.AnswerService;
 import io.github.arfathabbas.docassist.chat.ChatUnavailableException;
 import io.github.arfathabbas.docassist.ingestion.RejectedPdfException;
 import org.springframework.http.HttpHeaders;
@@ -27,7 +28,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ChatUnavailableException.class)
     ResponseEntity<ProblemDetail> chatUnavailable(ChatUnavailableException e) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
-                "The answer service is busy or unavailable right now. Please try again in a minute.");
+                AnswerService.UNAVAILABLE_MESSAGE);
         problem.setTitle("Answer service unavailable");
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .header(HttpHeaders.RETRY_AFTER, "60")

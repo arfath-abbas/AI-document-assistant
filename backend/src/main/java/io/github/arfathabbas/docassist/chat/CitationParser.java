@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
 final class CitationParser {
 
     // [2] or [1, 3] or [1,3]
-    private static final Pattern MARKER = Pattern.compile("\\[(\\d{1,4}(?:\\s*,\\s*\\d{1,4})*)\\]");
+    static final Pattern MARKER = Pattern.compile("\\[(\\d{1,4}(?:\\s*,\\s*\\d{1,4})*)\\]");
     private static final Pattern SPACE_BEFORE_PUNCTUATION = Pattern.compile("[ \\t]+([.,;:!?])");
     private static final Pattern DOUBLE_SPACE = Pattern.compile("[ \\t]{2,}");
 
@@ -34,19 +34,29 @@ final class CitationParser {
         Matcher matcher = MARKER.matcher(answer);
         StringBuilder text = new StringBuilder();
         while (matcher.find()) {
-            StringBuilder replacement = new StringBuilder();
-            for (String part : matcher.group(1).split(",")) {
-                int number = Integer.parseInt(part.strip());
-                if (number >= 1 && number <= passageCount) {
-                    replacement.append('[').append(number).append(']');
-                    cited.add(number);
-                }
-            }
-            matcher.appendReplacement(text, Matcher.quoteReplacement(replacement.toString()));
+            matcher.appendReplacement(text, Matcher.quoteReplacement(rewrite(matcher.group(1), passageCount, cited)));
         }
         matcher.appendTail(text);
         String cleaned = SPACE_BEFORE_PUNCTUATION.matcher(text).replaceAll("$1");
         cleaned = DOUBLE_SPACE.matcher(cleaned).replaceAll(" ").strip();
         return new Parsed(cleaned, new ArrayList<>(cited));
+    }
+
+    /**
+     * Rewrites the inside of one marker (e.g. {@code "1, 7"}) as {@code [1]}, dropping
+     * numbers outside 1..passageCount. Returns an empty string if none are valid.
+     *
+     * @param cited collects the valid numbers seen
+     */
+    static String rewrite(String numbers, int passageCount, Set<Integer> cited) {
+        StringBuilder replacement = new StringBuilder();
+        for (String part : numbers.split(",")) {
+            int number = Integer.parseInt(part.strip());
+            if (number >= 1 && number <= passageCount) {
+                replacement.append('[').append(number).append(']');
+                cited.add(number);
+            }
+        }
+        return replacement.toString();
     }
 }

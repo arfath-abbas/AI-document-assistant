@@ -1,0 +1,38 @@
+<div class="layout">
+  <app-document-panel class="documents" />
+
+  <section class="conversation" aria-label="Conversation">
+    <div class="turns">
+      @for (turn of store.turns(); track turn.id) {
+        <app-chat-turn [turn]="turn" />
+      } @empty {
+        <div class="intro">
+          <h2>Ask your documents</h2>
+          @if (store.hasDocuments()) {
+            <p>Ask a question below. Answers cite the page they came from.</p>
+          } @else {
+            <p>Upload a PDF on the left, then ask a question about it.</p>
+          }
+        </div>
+      }
+    </div>
+
+    <form class="ask" (submit)="submit($event)">
+      <label class="visually-hidden" for="question">Your question</label>
+      <textarea
+        id="question"
+        rows="2"
+        maxlength="1000"
+        placeholder="Ask a question about your documents…"
+        [value]="question()"
+        (input)="onInput($event)"
+        (keydown)="onKeydown($event)"
+      ></textarea>
+      @if (store.asking()) {
+        <button type="button" class="secondary" (click)="store.stop()">Stop</button>
+      } @else {
+        <button type="submit" [disabled]="!question().trim()">Ask</button>
+      }
+    </form>
+  </section>
+</div>

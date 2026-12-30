@@ -16,6 +16,9 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+    async:
+      # Upper limit for a streamed answer (the server's default is 30 s)
+      request-timeout: 120s
   ai:
     model:
       # Which Spring AI model types to switch on. Only Gemini chat is used; embeddings run

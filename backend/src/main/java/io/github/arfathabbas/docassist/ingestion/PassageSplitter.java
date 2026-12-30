@@ -21,7 +21,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class PassageSplitter {
 
-    private static final Pattern HYPHENATED_LINE_BREAK = Pattern.compile("(\\p{L})-\\n(\\p{Ll})");
+    // A word split over two lines: "pay-\nable". PDFs often use a soft hyphen (U+00AD) or the
+    // Unicode hyphen (U+2010) instead of "-".
+    private static final Pattern HYPHENATED_LINE_BREAK = Pattern.compile("(\\p{L})[-\\u00AD\\u2010][ \\t]*\\n(\\p{Ll})");
+    private static final String SOFT_HYPHEN = "\u00AD";
     private static final Pattern PARAGRAPH_BREAK = Pattern.compile("\\n\\s*\\n");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
     // Postgres text can't hold NUL, and other control characters only add noise.
@@ -87,6 +90,7 @@ public class PassageSplitter {
     private List<Sentence> sentences(String pageText) {
         String text = CONTROL_CHARS.matcher(pageText.replace("\r\n", "\n").replace('\r', '\n')).replaceAll(" ");
         text = HYPHENATED_LINE_BREAK.matcher(text).replaceAll("$1$2");
+        text = text.replace(SOFT_HYPHEN, ""); // any left are invisible break hints, not text
         List<Sentence> sentences = new ArrayList<>();
         for (String paragraph : PARAGRAPH_BREAK.split(text)) {
             String flat = WHITESPACE.matcher(paragraph).replaceAll(" ").strip();

@@ -1,0 +1,113 @@
+:host {
+  display: block;
+  max-width: 48rem;
+  margin: 0 auto 2rem;
+}
+
+.question {
+  margin: 0 0 0.75rem;
+  font-weight: 600;
+  white-space: pre-wrap;
+}
+
+.answer {
+  line-height: 1.6;
+
+  &.not-found {
+    color: var(--ink-soft);
+    font-style: italic;
+  }
+}
+
+.answer-text {
+  // The answer HTML comes from [innerHTML], so Angular's style scoping can't reach it
+  // without ::ng-deep (still limited to inside .answer-text).
+  ::ng-deep > :first-child {
+    margin-top: 0;
+  }
+
+  // Citation markers: small highlighted numbers that open the source below
+  ::ng-deep a.cite {
+    display: inline-block;
+    min-width: 1.3em;
+    margin: 0 0.1em;
+    padding: 0 0.3em;
+    border-radius: 3px;
+    background: var(--highlight);
+    color: var(--ink);
+    font-size: 0.8em;
+    font-weight: 600;
+    line-height: 1.4;
+    text-align: center;
+    text-decoration: none;
+    vertical-align: 0.15em;
+
+    &:hover,
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+    }
+  }
+}
+
+.thinking,
+.note {
+  color: var(--ink-soft);
+}
+
+.sources {
+  margin-top: 1rem;
+
+  h3 {
+    margin: 0 0 0.5rem;
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ink-soft);
+  }
+}
+
+details {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin-bottom: 0.5rem;
+  background: var(--surface);
+
+  &.active {
+    border-color: var(--accent);
+  }
+}
+
+summary {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+  padding: 0.5rem 0.75rem;
+  cursor: pointer;
+}
+
+.number {
+  padding: 0 0.35em;
+  border-radius: 3px;
+  background: var(--highlight);
+  font-size: 0.8em;
+  font-weight: 600;
+}
+
+.file {
+  overflow-wrap: anywhere;
+}
+
+.page {
+  margin-left: auto;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+blockquote {
+  margin: 0;
+  padding: 0.25rem 0.75rem 0.75rem;
+  white-space: pre-wrap;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}

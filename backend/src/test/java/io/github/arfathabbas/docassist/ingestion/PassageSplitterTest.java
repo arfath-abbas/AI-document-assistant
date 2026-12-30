@@ -66,6 +66,14 @@ class PassageSplitterTest {
     }
 
     @Test
+    void joinsWordsSplitWithSoftOrUnicodeHyphens() {
+        String text = "Taxes accu\u00AD\nmulated on Thurs\u2010 \nday. Semi\u00ADweekly.";
+
+        assertThat(splitter.split(List.of(new PageText(1, text)))).extracting(Passage::text)
+                .containsExactly("Taxes accumulated on Thursday. Semiweekly.");
+    }
+
+    @Test
     void skipsBlankPagesAndRemovesControlCharacters() {
         List<Passage> passages = splitter.split(List.of(
                 new PageText(1, "  \n\n "),
