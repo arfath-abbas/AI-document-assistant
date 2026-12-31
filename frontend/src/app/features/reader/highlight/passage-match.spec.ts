@@ -34,6 +34,15 @@ describe('locatePassage', () => {
     expect(locatePassage(soft, passage)).toEqual({ startItem: 0, startOffset: 0, endItem: 2, endOffset: 31 });
   });
 
+  it('marks the part of a passage that is on the page when the rest is not', () => {
+    const passage =
+      'Text that only the other reader saw, beside the visible page, which runs on for a good while ' +
+      'before the real page starts. Under the monthly deposit schedule, deposit employment taxes on ' +
+      'payments made during a month by the 15th day of the following month.';
+
+    expect(locatePassage(page, passage)).toEqual({ startItem: 1, startOffset: 0, endItem: 3, endOffset: 31 });
+  });
+
   it('matches ligatures in the PDF to plain letters', () => {
     expect(locatePassage([line('Encrypt \uFB01nancial data.', 700)], 'financial data')).toEqual({
       startItem: 0,

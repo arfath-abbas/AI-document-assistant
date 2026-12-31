@@ -32,7 +32,13 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 @SpringBootTest(properties = {
         "spring.ai.model.chat=none",
         "docassist.ingestion.workers=0",
-        "docassist.ingestion.retry-delay=0s"})
+        "docassist.ingestion.retry-delay=0s",
+        // Every test class shares the users and the day, so question limits are out of the way;
+        // LimitsIntegrationTest checks them
+        "docassist.limits.questions-per-user-per-day=10000",
+        "docassist.limits.questions-per-day=100000",
+        "docassist.cleanup.enabled=false",
+        "docassist.chat.fallback.api-key="})
 @AutoConfigureMockMvc
 @ImportTestcontainers({TestcontainersConfiguration.class, TestLogin.class})
 @Import({IntegrationTestConfig.TestBeans.class, QueueDrainer.Config.class})

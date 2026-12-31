@@ -1,10 +1,11 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Subscription, takeWhile } from 'rxjs';
+import { Subscription, finalize, takeWhile } from 'rxjs';
 
 import { AnswersApi } from '@core/api/answers/answers-api';
 import { Citation } from '@core/api/models';
 
 import { DocumentsStore } from './documents-store';
+import { UsageStore } from './usage-store';
 
 export type TurnStatus = 'streaming' | 'done' | 'error' | 'stopped';
 
@@ -34,6 +35,7 @@ export interface OpenSource {
 export class ChatStore {
   private readonly answersApi = inject(AnswersApi);
   private readonly documents = inject(DocumentsStore);
+  private readonly usage = inject(UsageStore);
 
   readonly turns = signal<Turn[]>([]);
   readonly asking = computed(() => this.turns().some((t) => t.status === 'streaming'));
@@ -55,7 +57,10 @@ export class ChatStore {
     ]);
     this.answerSubscription = this.answersApi
       .stream(text, this.documents.searchIds())
-      .pipe(takeWhile((event) => event.type === 'token', true)) // done or error ends it
+      .pipe(
+        takeWhile((event) => event.type === 'token', true), // done or error ends it
+        finalize(() => this.usage.refresh()), // one question fewer left (or not, if it failed)
+      )
       .subscribe((event) => {
         switch (event.type) {
           case 'token':

@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import io.github.arfathabbas.docassist.retrieval.PassageSearch;
 import io.github.arfathabbas.docassist.retrieval.RetrievedPassage;
+import io.github.arfathabbas.docassist.usage.QuestionAllowance;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
@@ -45,24 +46,36 @@ public class AnswerService {
     private final PassageSearch search;
     private final ChatClient chat;
     private final ChatProperties properties;
+    private final QuestionAllowance allowance;
 
-    public AnswerService(PassageSearch search, ChatClient.Builder chatClientBuilder, ChatProperties properties) {
+    /** @param chat set up in {@link ChatConfig}: with the system prompt and the fallback model */
+    public AnswerService(PassageSearch search, ChatClient chat, ChatProperties properties,
+            QuestionAllowance allowance) {
         this.search = search;
-        this.chat = chatClientBuilder.defaultSystem(SYSTEM_PROMPT).build();
+        this.chat = chat;
         this.properties = properties;
+        this.allowance = allowance;
     }
 
+    /**
+     * @throws io.github.arfathabbas.docassist.usage.LimitExceededException if the user may not
+     *         ask now (only checked when the question would reach the model)
+     */
     public Answer answer(String ownerId, String question, Collection<UUID> documentIds) {
         List<RetrievedPassage> passages = search.search(ownerId, question, documentIds, properties.topK());
         if (passages.isEmpty()) {
             return Answer.notFound(); // nothing uploaded (or no match): don't spend quota
         }
+        QuestionAllowance.Ticket ticket = allowance.begin(ownerId);
         String reply;
         try {
             reply = chat.prompt().user(userMessage(question, passages)).call().content();
         } catch (RuntimeException e) {
             log.warn("Chat model call failed: {}", e.toString());
+            ticket.refund();
             throw new ChatUnavailableException(e);
+        } finally {
+            ticket.finish();
         }
         if (reply == null || reply.strip().startsWith(NOT_FOUND)) {
             return Answer.notFound();
@@ -74,13 +87,18 @@ public class AnswerService {
      * Streams the answer as it's written. Passage search runs now (on the caller's thread);
      * the model call starts when the returned stream is subscribed to, and stops if the
      * subscriber cancels (e.g. the browser closes the connection). Errors become a
-     * {@link AnswerEvent.Failed} event instead of breaking the stream.
+     * {@link AnswerEvent.Failed} event instead of breaking the stream (and the question
+     * doesn't count against the user's limit).
+     *
+     * @throws io.github.arfathabbas.docassist.usage.LimitExceededException before streaming
+     *         starts, if the user may not ask now
      */
     public Flux<AnswerEvent> stream(String ownerId, String question, Collection<UUID> documentIds) {
         List<RetrievedPassage> passages = search.search(ownerId, question, documentIds, properties.topK());
         if (passages.isEmpty()) {
             return Flux.just(new AnswerEvent.Done(Answer.notFound()));
         }
+        QuestionAllowance.Ticket ticket = allowance.begin(ownerId);
         String userMessage = userMessage(question, passages);
         return Flux.defer(() -> {
             StreamingAnswer answer = new StreamingAnswer(passages.size(), reply -> finalAnswer(reply, passages));
@@ -89,9 +107,10 @@ public class AnswerService {
                     .concatWith(Flux.defer(() -> Flux.fromIterable(answer.finish())))
                     .onErrorResume(e -> {
                         log.warn("Chat model stream failed: {}", e.toString());
+                        ticket.refund();
                         return Flux.just(new AnswerEvent.Failed(UNAVAILABLE_MESSAGE));
                     });
-        });
+        }).doFinally(signal -> ticket.finish());
     }
 
     private static Answer finalAnswer(String reply, List<RetrievedPassage> passages) {

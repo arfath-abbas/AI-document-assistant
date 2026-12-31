@@ -1,12 +1,12 @@
 <app-busy-overlay [active]="store.busy()" [label]="busyLabel()" />
 <div class="head">
   <h2>Library</h2>
-  <label class="upload button" [class.disabled]="store.busy()">
+  <label class="upload button" [class.disabled]="locked()">
     <input
       type="file"
       accept="application/pdf,.pdf"
       multiple
-      [disabled]="store.busy()"
+      [disabled]="locked()"
       (change)="onFilesChosen($event)"
     />
     Upload PDFs
@@ -19,6 +19,13 @@
   <p class="error" role="alert">{{ error }}</p>
 }
 @if (store.hasDocuments()) {
+  @if (full()) {
+    <p class="hint full" role="status">
+      You have {{ usage.documentsMax() }} documents, the most for one person on this free demo. Remove one to add another.
+    </p>
+  } @else {
+    <p class="hint count">{{ store.documents().length }} of {{ usage.documentsMax() }} documents</p>
+  }
   <p class="hint">
     {{
       store.selectedIds().size

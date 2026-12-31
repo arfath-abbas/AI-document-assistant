@@ -5,6 +5,7 @@ import { BusyOverlay } from '@shared/busy-overlay/busy-overlay';
 
 import { DocumentItem } from '../document-item/document-item';
 import { DocumentsStore } from '../state/documents-store';
+import { UsageStore } from '../state/usage-store';
 
 /** The library: upload button, the sample PDF, and the documents with tick boxes to limit the search. */
 @Component({
@@ -16,6 +17,10 @@ import { DocumentsStore } from '../state/documents-store';
 })
 export class DocumentPanel {
   protected readonly store = inject(DocumentsStore);
+  protected readonly usage = inject(UsageStore);
+  /** The user has as many documents as allowed: no more uploads until one is removed. */
+  protected readonly full = computed(() => this.store.documents().length >= this.usage.documentsMax());
+  protected readonly locked = computed(() => this.store.busy() || this.full());
 
   protected readonly busyLabel = computed(() => {
     const uploading = this.store.uploading();

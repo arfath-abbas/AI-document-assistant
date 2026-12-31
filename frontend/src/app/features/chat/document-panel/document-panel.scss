@@ -41,6 +41,19 @@
   font-size: 0.85rem;
 }
 
+.count {
+  margin-bottom: 0.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+}
+
+.full {
+  padding: 0.5rem 0.65rem;
+  border-left: 3px solid var(--highlight);
+  background: var(--surface);
+  color: var(--ink);
+}
+
 .empty {
   color: var(--ink-soft);
   font-size: 0.9rem;

@@ -72,6 +72,24 @@ public class DocumentStore {
                 .optional();
     }
 
+    public int count(String ownerId) {
+        return jdbc.sql("SELECT count(*) FROM documents WHERE owner_id = :ownerId")
+                .param("ownerId", ownerId)
+                .query(Integer.class)
+                .single();
+    }
+
+    /**
+     * Holds a lock on the user's documents until the current transaction ends, so two uploads
+     * at once can't both take the last free place.
+     */
+    public void lockOwner(String ownerId) {
+        jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:ownerId, 7))")
+                .param("ownerId", ownerId)
+                .query((rs, row) -> 1)
+                .single();
+    }
+
     /** Where the user's document's original file is kept; empty if there's no such document or file. */
     public Optional<String> storageKey(String ownerId, UUID id) {
         return jdbc.sql("SELECT storage_key FROM documents WHERE id = :id AND owner_id = :ownerId"

@@ -7,6 +7,9 @@ import io.github.arfathabbas.docassist.documents.DocumentStore;
 import io.github.arfathabbas.docassist.documents.DocumentSummary;
 import io.github.arfathabbas.docassist.storage.FileStorage;
 import io.github.arfathabbas.docassist.storage.StorageKeys;
+import io.github.arfathabbas.docassist.usage.LimitExceededException;
+import io.github.arfathabbas.docassist.usage.LimitExceededException.Limit;
+import io.github.arfathabbas.docassist.usage.LimitProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -29,9 +32,11 @@ public class IngestionService {
     private final DocumentEvents events;
     private final TransactionTemplate transaction;
     private final IngestionWorker worker;
+    private final LimitProperties limits;
 
     public IngestionService(PdfTextExtractor extractor, FileStorage storage, DocumentStore documents, JobQueue queue,
-            DocumentEvents events, TransactionTemplate transaction, IngestionWorker worker) {
+            DocumentEvents events, TransactionTemplate transaction, IngestionWorker worker, LimitProperties limits) {
+        this.limits = limits;
         this.extractor = extractor;
         this.storage = storage;
         this.documents = documents;
@@ -45,6 +50,7 @@ public class IngestionService {
      * @throws RejectedPdfException if the file is clearly unusable (checked before anything is stored)
      */
     public DocumentSummary submit(String ownerId, String filename, byte[] pdf) {
+        checkRoomForAnother(ownerId); // early, so a full account doesn't upload to storage for nothing
         int pages = extractor.inspect(pdf);
         UUID id = UUID.randomUUID();
         // Grouped by user, so one user's files can be listed or removed together
@@ -55,6 +61,8 @@ public class IngestionService {
         DocumentSummary document;
         try {
             document = transaction.execute(status -> {
+                documents.lockOwner(ownerId);
+                checkRoomForAnother(ownerId); // again, now that no other upload of theirs can slip in
                 DocumentSummary created = documents.createQueued(ownerId, id, filename, pdf.length, pages, key);
                 queue.enqueue(id);
                 return created;
@@ -67,6 +75,17 @@ public class IngestionService {
         events.publish(document);
         worker.wakeUp();
         return document;
+    }
+
+    /** @throws LimitExceededException if the user already has as many documents as allowed */
+    private void checkRoomForAnother(String ownerId) {
+        int max = limits.documentsPerUser();
+        if (documents.count(ownerId) >= max) {
+            throw new LimitExceededException(Limit.DOCUMENTS,
+                    "You already have %d documents, the most for one person on this free demo. Remove one to add another."
+                            .formatted(max),
+                    null);
+        }
     }
 
     private void deleteQuietly(String key) {

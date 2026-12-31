@@ -4,7 +4,7 @@ Upload PDFs, ask questions in plain English, and get answers that stream in word
 
 Built with Angular, Spring Boot, Spring AI, Postgres + pgvector and Keycloak, on free tiers only.
 
-> **Status:** milestone 6. Sign in (or create an account, or use GitHub), upload PDFs or try the sample, ask questions and watch the answer stream in; clicking a citation opens the PDF page beside the answer with the passage highlighted. Light and dark themes, and a phone layout. Every user only ever sees their own documents. Answer quality is measured on a fixed question set, and CI fails if search gets worse. Usage limits, a backup model and hosting follow. Planned design and decisions: [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md).
+> **Status:** milestone 7. Sign in (or create an account, or use GitHub), upload PDFs or try the sample, ask questions and watch the answer stream in; clicking a citation opens the PDF page beside the answer with the passage highlighted. Light and dark themes, and a phone layout. Every user only ever sees their own documents. Answer quality is measured on a fixed question set, and CI fails if search gets worse. Free-tier limits with clear messages, a backup model when Gemini is out of quota, and clean-up of abandoned accounts' files. End-to-end tests and hosting follow. Planned design and decisions: [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md).
 
 ## How it works so far
 
@@ -17,6 +17,8 @@ Built with Angular, Spring Boot, Spring AI, Postgres + pgvector and Keycloak, on
 7. **Check the source**: clicking a marker opens the cited page in a side panel, drawn with [pdf.js](https://mozilla.github.io/pdf.js/) from the original file (`GET /api/documents/{id}/file`, owner-checked), with the passage marked like a highlighter. The stored passage text and pdf.js's text of the page never match exactly (different PDF readers, joined hyphenations, removed headers), so both are reduced to letters and digits and the passage is found by short anchors at its start and end. pdf.js is only downloaded the first time a source is opened.
 
 **Keeping users apart, twice over.** Every query filters by the signed-in user. On top of that, each request's database connection switches to a restricted Postgres role with **row-level security**, so the database itself hides other users' rows, even from a query that forgot its filter. Tests check both layers.
+
+**Staying within free tiers.** Each person can keep 10 documents and ask 30 questions a day, one at a time; everyone together gets 400 questions a day, below the free model quotas. Counts live in Postgres and are taken in a single statement, so simultaneous requests can't sneak past a limit (tested with 8 at once). Only questions that reach the model count, and one that fails is given back. When a limit is reached the API answers 429 (or 409 for documents) with a message for the user and when to try again; the app shows what's left and why a button is off. If Gemini fails before writing anything, the question goes to **Groq** (`gpt-oss-120b`, OpenAI-compatible API) instead, and Gemini is skipped for a minute. Documents of people who haven't signed in for 30 days are deleted, files included.
 
 ## Measured so far
 
@@ -75,6 +77,8 @@ The frontend is organised by role: `core/` (API clients, login, theme, HTTP help
    $env:GEMINI_API_KEY = '<your key>'      # PowerShell; use export on macOS/Linux
    ```
    The free tier may use prompts to improve Google's products, so don't upload sensitive documents.
+
+   Optional: a free [Groq key](https://console.groq.com/keys) as backup for when Gemini's quota runs out (`$env:GROQ_API_KEY = '<your key>'`). Without it the app runs on Gemini alone.
 3. Start the backend (from `backend/`):
    ```sh
    ./mvnw spring-boot:run                       # http://localhost:8090

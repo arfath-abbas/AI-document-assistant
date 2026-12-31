@@ -72,7 +72,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  */
 @Tag("answer-quality")
 @EnabledIfSystemProperty(named = "docassist.eval.answers", matches = "true")
-@SpringBootTest(properties = {"docassist.ingestion.workers=0", "docassist.ingestion.retry-delay=0s"})
+@SpringBootTest(properties = {"docassist.ingestion.workers=0", "docassist.ingestion.retry-delay=0s",
+        "docassist.limits.questions-per-user-per-day=10000", "docassist.limits.questions-per-day=100000",
+        "docassist.cleanup.enabled=false"})
 @ImportTestcontainers(TestcontainersConfiguration.class)
 @Import(QueueDrainer.Config.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)

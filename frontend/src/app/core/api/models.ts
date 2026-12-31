@@ -37,6 +37,19 @@ export interface Answer {
   citations: Citation[];
 }
 
+/** What the user has used of the free demo's limits (`GET /api/usage`). */
+export interface Usage {
+  /** Questions asked today (UTC). */
+  questionsAsked: number;
+  questionsPerDay: number;
+  /** Everyone together has used up today's questions. */
+  demoQuotaUsedUp: boolean;
+  documents: number;
+  documentsMax: number;
+  /** When the daily counts start again (ISO instant, midnight UTC). */
+  resetsAt: string;
+}
+
 /** One event of a streamed answer: tokens, then exactly one `done` or `error`. */
 export type AnswerEvent =
   | { type: 'token'; text: string }

@@ -6,21 +6,25 @@ import { AnswerEvent } from '@core/api/models';
 
 import { ChatStore } from './chat-store';
 import { DocumentsStore } from './documents-store';
+import { UsageStore } from './usage-store';
 
 describe('ChatStore', () => {
   let store: ChatStore;
   let answers: Subject<AnswerEvent>;
   let streamCalls: { question: string; ids: string[] }[];
   let searchIds: string[];
+  let usageRefreshes: number;
 
   beforeEach(() => {
     answers = new Subject<AnswerEvent>();
     streamCalls = [];
     searchIds = [];
+    usageRefreshes = 0;
     TestBed.configureTestingModule({
       providers: [
         ChatStore,
         { provide: DocumentsStore, useValue: { searchIds: () => searchIds } },
+        { provide: UsageStore, useValue: { refresh: () => usageRefreshes++ } },
         {
           provide: AnswersApi,
           useValue: {
@@ -33,6 +37,18 @@ describe('ChatStore', () => {
       ],
     });
     store = TestBed.inject(ChatStore);
+  });
+
+  it('updates what is left of the daily questions once an answer ends', () => {
+    store.ask('First?');
+    answers.next({ type: 'token', text: 'Part' });
+    expect(usageRefreshes).toBe(0);
+    answers.next({ type: 'done', answer: { found: true, answer: 'Done', citations: [] } });
+    expect(usageRefreshes).toBe(1);
+
+    store.ask('Second?');
+    store.stop();
+    expect(usageRefreshes).toBe(2);
   });
 
   it('keeps track of the source open in the viewer', () => {

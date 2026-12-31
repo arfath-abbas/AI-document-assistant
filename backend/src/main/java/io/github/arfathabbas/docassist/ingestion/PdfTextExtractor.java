@@ -9,6 +9,7 @@ import org.apache.pdfbox.io.IOUtils;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
 import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.pdfbox.text.TextPosition;
 import org.springframework.stereotype.Component;
 
 /** Reads PDFs with Apache PDFBox. */
@@ -52,7 +53,7 @@ public class PdfTextExtractor {
      */
     public List<PageText> extract(byte[] pdf) {
         return open(pdf, document -> {
-            PDFTextStripper stripper = new PDFTextStripper();
+            PDFTextStripper stripper = new VisibleTextStripper();
             // One newline per line and a blank line after each paragraph PDFBox detects,
             // so the splitter can keep paragraphs apart.
             stripper.setLineSeparator("\n");
@@ -94,6 +95,30 @@ public class PdfTextExtractor {
             throw new RejectedPdfException("The PDF is password-protected.", e);
         } catch (IOException e) {
             throw new RejectedPdfException("The PDF could not be read; it may be damaged.", e);
+        }
+    }
+
+    /**
+     * Reads only text that's on the page. Layouts made as two-page spreads can place the
+     * neighbouring page's text beside the visible area; viewers don't show it, but PDFBox
+     * would read it, so it ended up cited as being on the wrong page.
+     */
+    static final class VisibleTextStripper extends PDFTextStripper {
+
+        private static final float TOLERANCE = 1f;
+
+        @Override
+        protected void processTextPosition(TextPosition text) {
+            if (onPage(text)) {
+                super.processTextPosition(text);
+            }
+        }
+
+        private static boolean onPage(TextPosition text) {
+            float x = text.getX();
+            float y = text.getY(); // baseline, measured down from the top of the page
+            return x + text.getWidth() >= -TOLERANCE && x <= text.getPageWidth() + TOLERANCE
+                    && y >= -TOLERANCE && y - text.getHeight() <= text.getPageHeight() + TOLERANCE;
         }
     }
 

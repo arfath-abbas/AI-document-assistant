@@ -27,7 +27,7 @@
               <ul class="suggestions">
                 @for (q of sampleQuestions; track q) {
                   <li>
-                    <button type="button" class="suggestion" [disabled]="chat.asking()" (click)="askSample(q)">{{ q }}</button>
+                    <button type="button" class="suggestion" [disabled]="chat.asking() || usage.questionsBlocked()" (click)="askSample(q)">{{ q }}</button>
                   </li>
                 }
               </ul>
@@ -56,9 +56,14 @@
       @if (chat.asking()) {
         <button type="button" class="secondary" (click)="chat.stop()">Stop</button>
       } @else {
-        <button type="submit" [disabled]="!question().trim()">Ask</button>
+        <button type="submit" [disabled]="!question().trim() || usage.questionsBlocked()">Ask</button>
       }
     </form>
+    @if (usage.questionsBlocked(); as blocked) {
+      <p class="allowance blocked" role="status">{{ blocked }}</p>
+    } @else if (usage.questionsLeft() !== null) {
+      <p class="allowance">{{ usage.questionsLeft() }} of {{ usage.usage()!.questionsPerDay }} questions left today</p>
+    }
   </section>
 
   @if (chat.source(); as source) {

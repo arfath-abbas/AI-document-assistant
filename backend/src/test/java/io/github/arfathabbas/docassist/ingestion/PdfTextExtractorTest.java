@@ -9,6 +9,12 @@ import java.util.List;
 
 import io.github.arfathabbas.docassist.TestPdfs;
 import io.github.arfathabbas.docassist.ingestion.PdfTextExtractor.PageText;
+import java.io.ByteArrayOutputStream;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.junit.jupiter.api.Test;
 
 class PdfTextExtractorTest {
@@ -23,6 +29,36 @@ class PdfTextExtractorTest {
         assertThat(pages.get(0).text()).contains("Alpha page.");
         assertThat(pages.get(1).text()).isBlank();
         assertThat(pages.get(2).text()).contains("Gamma page.");
+    }
+
+    @Test
+    void ignoresTextPlacedOutsideThePage() throws Exception {
+        byte[] pdf;
+        try (PDDocument document = new PDDocument()) {
+            PDPage page = new PDPage(); // 612 x 792
+            document.addPage(page);
+            try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+                content.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 11);
+                write(content, 50, 700, "Visible text.");
+                write(content, -400, 700, "Text of the neighbouring page in a spread.");
+                write(content, 700, 600, "Text off to the right.");
+                write(content, 50, 900, "Text above the page.");
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            document.save(out);
+            pdf = out.toByteArray();
+        }
+
+        String text = extractor.extract(pdf).getFirst().text();
+
+        assertThat(text).contains("Visible text.").doesNotContain("neighbouring", "right", "above");
+    }
+
+    private static void write(PDPageContentStream content, float x, float y, String text) throws Exception {
+        content.beginText();
+        content.newLineAtOffset(x, y);
+        content.showText(text);
+        content.endText();
     }
 
     @Test

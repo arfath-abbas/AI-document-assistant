@@ -6,6 +6,7 @@ import { DocumentPanel } from '../document-panel/document-panel';
 import { SAMPLE_FILENAME, SAMPLE_QUESTIONS } from '../sample/sample-questions';
 import { ChatStore, Turn } from '../state/chat-store';
 import { DocumentsStore } from '../state/documents-store';
+import { UsageStore } from '../state/usage-store';
 
 /** Which pane is shown on narrow screens, where only one fits. */
 export type Pane = 'library' | 'chat' | 'source';
@@ -18,7 +19,7 @@ export type Pane = 'library' | 'chat' | 'source';
 @Component({
   selector: 'app-chat-page',
   imports: [DocumentPanel, ChatTurnView, SourcePanel],
-  providers: [DocumentsStore, ChatStore],
+  providers: [DocumentsStore, ChatStore, UsageStore],
   templateUrl: './chat-page.html',
   styleUrl: './chat-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -26,6 +27,7 @@ export type Pane = 'library' | 'chat' | 'source';
 export class ChatPage implements OnInit {
   protected readonly chat = inject(ChatStore);
   protected readonly documents = inject(DocumentsStore);
+  protected readonly usage = inject(UsageStore);
   protected readonly question = signal('');
   protected readonly pane = signal<Pane>('chat');
   protected readonly sampleQuestions = SAMPLE_QUESTIONS;
@@ -48,6 +50,7 @@ export class ChatPage implements OnInit {
 
   ngOnInit(): void {
     this.documents.connect();
+    this.usage.refresh();
   }
 
   protected openSource(turn: Turn, citation: Citation): void {
@@ -74,7 +77,7 @@ export class ChatPage implements OnInit {
 
   protected submit(event?: Event): void {
     event?.preventDefault();
-    if (this.chat.asking() || !this.question().trim()) {
+    if (this.chat.asking() || !this.question().trim() || this.usage.questionsBlocked()) {
       return;
     }
     this.chat.ask(this.question());

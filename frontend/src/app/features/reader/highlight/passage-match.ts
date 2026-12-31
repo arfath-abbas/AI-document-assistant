@@ -44,7 +44,8 @@ export interface ViewportLike {
 
 const ANCHOR = 24;
 const ANCHOR_STEP = 12;
-const MAX_SKIP = 240;
+/** An anchor this far in still counts as "the start, slightly different". */
+const MAX_STEP_BACK = 48;
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 
 interface Stream {
@@ -73,29 +74,48 @@ function normalise(items: readonly string[]): Stream {
   return { text, item, offset };
 }
 
+/**
+ * Where the passage starts on the page. Tries anchors further and further into the passage:
+ * a slightly different first anchor (a few characters off) is made up for by stepping back,
+ * but text that isn't on this page at all (only part of the passage is) is not.
+ */
 function findStart(page: string, passage: string): number | null {
   if (passage.length <= ANCHOR) {
     const at = page.indexOf(passage);
     return at >= 0 ? at : null;
   }
-  for (let skip = 0; skip + ANCHOR <= passage.length && skip <= MAX_SKIP; skip += ANCHOR_STEP) {
+  for (let skip = 0; skip + ANCHOR <= passage.length; skip += ANCHOR_STEP) {
     const at = page.indexOf(passage.slice(skip, skip + ANCHOR));
     if (at >= 0) {
-      return Math.max(0, at - skip);
+      // Walk back over what still matches, then decide about the rest
+      let start = at;
+      let unmatched = skip;
+      while (unmatched > 0 && start > 0 && page[start - 1] === passage[unmatched - 1]) {
+        start--;
+        unmatched--;
+      }
+      return unmatched <= MAX_STEP_BACK ? Math.max(0, start - unmatched) : start;
     }
   }
   return null;
 }
 
+/** Where the passage ends on the page (exclusive), searching from its start. */
 function findEnd(page: string, passage: string, from: number): number | null {
   if (passage.length <= ANCHOR) {
     return from + passage.length;
   }
-  for (let skip = 0; skip + ANCHOR <= passage.length && skip <= MAX_SKIP; skip += ANCHOR_STEP) {
+  for (let skip = 0; skip + ANCHOR <= passage.length; skip += ANCHOR_STEP) {
     const end = passage.length - skip;
     const at = page.indexOf(passage.slice(end - ANCHOR, end), from);
     if (at >= 0) {
-      return Math.min(page.length, at + ANCHOR + skip);
+      let stop = at + ANCHOR;
+      let unmatched = skip;
+      while (unmatched > 0 && stop < page.length && page[stop] === passage[passage.length - unmatched]) {
+        stop++;
+        unmatched--;
+      }
+      return Math.min(page.length, unmatched <= MAX_STEP_BACK ? stop + unmatched : stop);
     }
   }
   return null;

@@ -4,6 +4,7 @@ import io.github.arfathabbas.docassist.chat.AnswerService;
 import io.github.arfathabbas.docassist.chat.ChatUnavailableException;
 import io.github.arfathabbas.docassist.ingestion.RejectedPdfException;
 import io.github.arfathabbas.docassist.storage.StorageException;
+import io.github.arfathabbas.docassist.usage.LimitExceededException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -28,6 +29,24 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
         problem.setTitle("PDF not accepted");
         return problem;
+    }
+
+    /**
+     * 429 for "not now" limits (questions; try again later), 409 for "not until you change
+     * something" (too many documents). {@code limit} says which, for the client.
+     */
+    @ExceptionHandler(LimitExceededException.class)
+    ResponseEntity<ProblemDetail> limitReached(LimitExceededException e) {
+        HttpStatus status = e.limit() == LimitExceededException.Limit.DOCUMENTS
+                ? HttpStatus.CONFLICT
+                : HttpStatus.TOO_MANY_REQUESTS;
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, e.getMessage());
+        problem.setTitle("Free demo limit reached");
+        problem.setProperty("limit", e.limit().name());
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(status);
+        e.retryAfter().ifPresent(wait -> response.header(HttpHeaders.RETRY_AFTER,
+                String.valueOf(Math.max(1, wait.toSeconds()))));
+        return response.body(problem);
     }
 
     @ExceptionHandler(StorageException.class)
