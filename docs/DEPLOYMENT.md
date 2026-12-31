@@ -1,6 +1,6 @@
 # Deploying
 
-Everything needed to host the app is in the repo, but **nothing has been deployed yet**: the server it's meant for (an Oracle Cloud Always Free ARM machine shared with the owner's other two projects) doesn't exist yet. What has been tested, and what hasn't, is at the end.
+Everything needed to host the app is in the repo, but **only the frontend is deployed so far** (Netlify, https://documentassistanceai.netlify.app, showing the "demo is offline" notice): the server the backend is meant for (an Oracle Cloud Always Free ARM machine shared with the owner's other two projects) doesn't exist yet. What has been tested, and what hasn't, is at the end.
 
 ```mermaid
 flowchart LR
@@ -101,6 +101,23 @@ Without `DOCASSIST_KEYCLOAK_URL` the local settings stay, so the command also wo
 The Content-Security-Policy allows `https:` for connections and frames, because the API and Keycloak are on other addresses; tighten `connect-src` and `frame-src` to those two addresses (in `_headers` and `vercel.json`) once they're known.
 
 **Until the server exists** the frontend can be deployed on its own. Visitors then see "The demo is offline right now" with a retry button and a link to the repository, instead of a blank page: at start-up the app checks that Keycloak answers (6 s limit) and shows that notice if not. Once the backend is up, the same site works with no new deployment, as long as `DOCASSIST_KEYCLOAK_URL` and `DOCASSIST_API_URL` already name the final addresses (and Keycloak lists the site as an allowed redirect, section 4).
+## Current state
+
+| Piece | State |
+|---|---|
+| Frontend | Live on Netlify at https://documentassistanceai.netlify.app (base directory `frontend`, build `npm run build:hosted`, publish `dist/ai-document-assistant/browser`). Its variables `DOCASSIST_KEYCLOAK_URL` and `DOCASSIST_API_URL` hold **placeholder addresses ending in `.invalid`**, so visitors see the offline notice. |
+| Backend image | Published by CI to `ghcr.io/arfath-abbas/ai-document-assistant-backend`. |
+| Server, Postgres, Keycloak, object storage, Groq key, domain | Not set up yet. |
+
+**To bring the live site to life, once the server runs:**
+
+1. Keycloak, client `docassist-web`: add `https://documentassistanceai.netlify.app/*` to the valid redirect URIs and `https://documentassistanceai.netlify.app` to the web origins.
+2. Backend `.env`: `DOCASSIST_ALLOWED_ORIGINS=https://documentassistanceai.netlify.app`.
+3. Netlify, Site configuration > Environment variables: set `DOCASSIST_KEYCLOAK_URL` to Keycloak's real address and `DOCASSIST_API_URL` to the backend's own address (two different values), then trigger a deploy.
+4. Open the site and run the checklist below.
+
+A harmless console message appears on the live site: "Content Security Policy blocked an inline script". The script isn't ours (it's not in the HTML the site serves; Netlify adds one as the page is delivered), it's blocked, and nothing visible depends on it.
+
 ## 7. After the first deployment
 
 - Sign up, add the sample PDF, ask a question, open a source: the whole path, on the real server.

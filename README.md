@@ -4,7 +4,9 @@ Upload PDFs, ask questions in plain English, and get answers that stream in word
 
 Built with Angular, Spring Boot, Spring AI, Postgres + pgvector and Keycloak, on free tiers only.
 
-> **Status:** milestone 9 (everything but the hosting itself; the server doesn't exist yet). Sign in (or create an account, or use GitHub), upload PDFs or try the sample, ask questions and watch the answer stream in; clicking a citation opens the PDF page beside the answer with the passage highlighted. Light and dark themes, and a phone layout. Every user only ever sees their own documents. Answer quality is measured on a fixed question set, and CI fails if search gets worse. Free-tier limits with clear messages, a backup model when Gemini is out of quota, and clean-up of abandoned accounts' files. Tested end to end in a real browser, with accessibility checks; API described in OpenAPI, backend packaged as a multi-architecture container image, deployment guide ready (nothing is deployed yet). Planned design and decisions: [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md).
+**Live site: https://documentassistanceai.netlify.app** (the Angular app on Netlify). **The backend server isn't set up yet, so for now the site shows "The demo is offline right now".** Everything below, including the demo GIF and measurements, comes from running the whole app locally. The site starts working, with no new deployment, once the backend and Keycloak are online.
+
+> **Status:** milestone 9. All features are built and tested; the frontend is live on Netlify, and the backend/server hosting is the one piece still to do. Sign in (or create an account, or use GitHub), upload PDFs or try the sample, ask questions and watch the answer stream in; clicking a citation opens the PDF page beside the answer with the passage highlighted. Light and dark themes, and a phone layout. Every user only ever sees their own documents. Answer quality is measured on a fixed question set, and CI fails if search gets worse. Free-tier limits with clear messages, a backup model when Gemini is out of quota, and clean-up of abandoned accounts' files. Tested end to end in a real browser, with accessibility checks; API described in OpenAPI, backend packaged as a multi-architecture container image, deployment guide ready (only the frontend is deployed so far). Planned design and decisions: [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md).
 
 ![Asking a question, opening the cited page with the passage highlighted, and switching to the dark theme](docs/images/demo.gif)
 
@@ -75,7 +77,7 @@ flowchart LR
 
 Quality numbers are from 65 questions about three public-domain government PDFs (`eval/`). How they're measured, what still goes wrong, and why hybrid search and header removal were kept: [`docs/evaluation.md`](docs/evaluation.md).
 
-Laptop: AMD Ryzen AI 9 HX PRO 375, JDK 25. Re-measured on the server later.
+Laptop: AMD Ryzen AI 9 HX PRO 375, JDK 25. All numbers are from this laptop; they'll be re-measured on the server, and on the live site, once it's running.
 
 ## Layout
 
