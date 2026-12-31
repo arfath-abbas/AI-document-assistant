@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 class PdfTextExtractorTest {
 
-    private final PdfTextExtractor extractor = new PdfTextExtractor(new IngestionProperties(3, 250, 40, 0, Duration.ofSeconds(1), Duration.ofMinutes(1), 3, Duration.ZERO));
+    private final PdfTextExtractor extractor = new PdfTextExtractor(new IngestionProperties(3, 250, 40, 0, Duration.ofSeconds(1), Duration.ofMinutes(1), 3, Duration.ZERO, false));
 
     @Test
     void readsTextPageByPage() {

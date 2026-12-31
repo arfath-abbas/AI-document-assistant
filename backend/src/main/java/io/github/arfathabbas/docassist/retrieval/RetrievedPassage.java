@@ -5,7 +5,8 @@ import java.util.UUID;
 /**
  * A passage found for a question.
  *
- * @param similarity cosine similarity to the question, from -1 to 1 (higher is closer)
+ * @param score higher is a better match; only comparable within one search (cosine
+ *              similarity in vector mode, the fused rank score in hybrid mode)
  */
 public record RetrievedPassage(
         long passageId,
@@ -13,5 +14,5 @@ public record RetrievedPassage(
         String filename,
         int page,
         String text,
-        double similarity) {
+        double score) {
 }

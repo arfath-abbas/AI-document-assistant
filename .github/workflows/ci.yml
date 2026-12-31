@@ -51,6 +51,13 @@ jobs:
           name: jacoco-reports
           path: backend/target/site/jacoco/
           if-no-files-found: ignore
+      - name: Upload retrieval evaluation report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: retrieval-evaluation-${{ matrix.arch }}
+          path: backend/target/evaluation/
+          if-no-files-found: ignore
 
   frontend:
     name: Frontend (Angular)

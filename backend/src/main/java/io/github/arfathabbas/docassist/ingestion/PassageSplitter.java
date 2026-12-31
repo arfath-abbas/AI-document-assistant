@@ -44,8 +44,9 @@ public class PassageSplitter {
     }
 
     public List<Passage> split(List<PageText> pages) {
+        List<PageText> cleaned = properties.removeRepeatedLines() ? RepeatedLineRemover.clean(pages) : pages;
         List<Passage> passages = new ArrayList<>();
-        for (PageText page : pages) {
+        for (PageText page : cleaned) {
             splitPage(page.number(), sentences(page.text()), passages);
         }
         return passages;

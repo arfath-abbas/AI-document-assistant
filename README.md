@@ -4,7 +4,7 @@ Upload PDFs, ask questions in plain English, and get answers that stream in word
 
 Built with Angular, Spring Boot, Spring AI, Postgres + pgvector and Keycloak, on free tiers only.
 
-> **Status:** milestone 4. Sign in (or create an account, or use GitHub), upload PDFs (processed in the background, with live progress), ask questions and watch the answer stream in; clicking a citation opens the passage it came from. Every user only ever sees their own documents. The final visual design, quality measurements and hosting follow. Planned design and decisions: [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md).
+> **Status:** milestone 5. Sign in (or create an account, or use GitHub), upload PDFs (processed in the background, with live progress), ask questions and watch the answer stream in; clicking a citation opens the passage it came from. Every user only ever sees their own documents. Answer quality is measured on a fixed question set, and CI fails if search gets worse. The final visual design and hosting follow. Planned design and decisions: [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md).
 
 ## How it works so far
 
@@ -12,7 +12,7 @@ Built with Angular, Spring Boot, Spring AI, Postgres + pgvector and Keycloak, on
 2. **Upload** (`POST /api/documents`): the file is checked, stored in S3-compatible object storage under the user's folder, and queued. The reply comes at once; the browser follows the progress live (`GET /api/documents/events`, Server-Sent Events).
 3. **Process in the background**: worker threads take jobs from a queue table in Postgres (`SELECT … FOR UPDATE SKIP LOCKED`, so two workers never take the same job). A job held by a worker that crashed is taken over once its lease runs out; temporary errors are retried with a growing wait. Apache PDFBox reads the text page by page; it's split into passages of about 250 words that never cross a page break, so each passage has one exact page number.
 4. **Embed**: each passage is turned into 384 numbers by the open-source [bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) model, run inside the Java app with ONNX Runtime (no API calls, no quota). Stored in Postgres with pgvector.
-5. **Ask** (`POST /api/questions/stream`): the question is embedded the same way, and pgvector finds the 6 closest passages among the user's own documents. Gemini gets them numbered and must cite them like `[2]`. The answer streams to the browser as Server-Sent Events while it's written. Citation numbers that weren't one of the passages are removed before they're shown, even mid-stream, and the app says "not found" instead of guessing.
+5. **Ask** (`POST /api/questions/stream`): two searches run over the user's own documents: pgvector finds passages close in meaning to the question, and Postgres full-text search finds passages containing its words. The two rankings are merged (reciprocal rank fusion) into the best 6 passages. Running headers and footers ("Page 3 of 60") were stripped during processing so they don't blur the matches. Gemini gets them numbered and must cite them like `[2]`. The answer streams to the browser as Server-Sent Events while it's written. Citation numbers that weren't one of the passages are removed before they're shown, even mid-stream, and the app says "not found" instead of guessing.
 6. **Read**: the Angular app renders the answer as Markdown (raw HTML from the model is shown as text, so a document can't inject markup), with each `[n]` as a link to its source passage and page.
 
 **Keeping users apart, twice over.** Every query filters by the signed-in user. On top of that, each request's database connection switches to a restricted Postgres role with **row-level security**, so the database itself hides other users' rows, even from a query that forgot its filter. Tests check both layers.
@@ -23,7 +23,12 @@ Built with Angular, Spring Boot, Spring AI, Postgres + pgvector and Keycloak, on
 |---|---|
 | Uploading IRS Publication 15 (60 pages, 1.9 MB) | Reply in 0.5 s; searchable ~15 s later (1.5 s reading + splitting, 12.9 s embedding 268 passages, 0.15 s saving) |
 | Backend killed halfway through processing, then restarted | The job was picked up again by itself and finished (once its 60 s lease ran out) |
-| Time to first word of an answer (Gemini 3.5 Flash-Lite, free tier) | ~1.5–6 s, mostly waiting for Gemini; short answers then arrive within ~0.3 s |
+| Search finds the answering page in the 6 passages given to the model | 54 of 55 questions (98%); right page ranked first for 78% |
+| Answers citing a page that answers the question | 52 of 55 (95%) |
+| Questions the documents can't answer, replied "not found" | 10 of 10 |
+| Time to the answer appearing (Gemini 3.5 Flash-Lite, free tier) | median 2.7 s, 95th percentile 5.3 s, almost all of it waiting for Gemini |
+
+Quality numbers are from 65 questions about three public-domain government PDFs (`eval/`). How they're measured, what still goes wrong, and why hybrid search and header removal were kept: [`docs/evaluation.md`](docs/evaluation.md).
 
 Laptop: AMD Ryzen AI 9 HX PRO 375, JDK 25. Re-measured on the server later.
 
@@ -36,7 +41,8 @@ Laptop: AMD Ryzen AI 9 HX PRO 375, JDK 25. Re-measured on the server later.
 | `keycloak` | The `docassist` realm (login settings), loaded by Keycloak on first start |
 | `docker-compose.yml` | Postgres with pgvector, SeaweedFS (S3-compatible file storage) and Keycloak for local development |
 | `scripts` | `dev-up.ps1` / `dev-down.ps1`: the same services with plain Podman on Windows (no compose tool needed); `keycloak-github.ps1`: adds GitHub sign-in |
-| `docs` | Project notes and decisions |
+| `eval` | Question set with known answers, and the public-domain PDFs it's about |
+| `docs` | Project notes, decisions and the evaluation write-up |
 
 ## Prerequisites
 
@@ -93,5 +99,11 @@ cd frontend && npm test -- --watch=false
 ```
 
 Backend tests use real Postgres + pgvector, SeaweedFS and Keycloak containers and the real embedding model; only Gemini is replaced by a scripted stand-in, so tests need no API key. Most tests sign in with tokens made by the test itself (signed with a key it serves the way Keycloak does); one test starts the real Keycloak from the realm file and checks the app accepts the tokens it issues. Isolation tests check that one user can't list, open, delete, search or cite another's documents, and that the database hides other users' rows even from an unfiltered query. The queue tests run 8 workers claiming at once and check none get the same job; one test runs the real web server and worker to check that progress and answer pieces reach the client as they happen, and only the owner's progress.
+
+`RetrievalEvaluationIntegrationTest` runs every question in `eval/golden-set.json` through the search and fails the build if the right page reaches the model for fewer than 80% of them (report in `backend/target/evaluation/retrieval.md`). Grading Gemini's actual answers uses about 175 API calls, so it only runs on request:
+
+```sh
+cd backend && ./mvnw test -Dtest=AnswerEvaluationIntegrationTest -Ddocassist.eval.answers=true   # needs GEMINI_API_KEY, ~18 min
+```
 
 CI runs both on every push and pull request (`.github/workflows/ci.yml`), with the backend tested on both x64 and arm64.

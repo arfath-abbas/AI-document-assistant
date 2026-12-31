@@ -18,6 +18,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *                     worker renews it while it works, so this only matters if it crashed
  * @param maxAttempts  tries before a job that keeps failing on temporary errors gives up
  * @param retryDelay   wait before the first retry; doubles on each further try
+ * @param removeRepeatedLines drop running headers and footers before splitting (see RepeatedLineRemover)
  */
 @ConfigurationProperties("docassist.ingestion")
 public record IngestionProperties(
@@ -28,5 +29,6 @@ public record IngestionProperties(
         Duration pollInterval,
         Duration lease,
         int maxAttempts,
-        Duration retryDelay) {
+        Duration retryDelay,
+        boolean removeRepeatedLines) {
 }

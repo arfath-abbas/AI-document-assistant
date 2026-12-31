@@ -6,9 +6,20 @@ import java.util.Optional;
 import io.github.arfathabbas.docassist.ingestion.DocumentProcessor;
 import io.github.arfathabbas.docassist.ingestion.JobQueue;
 import io.github.arfathabbas.docassist.ingestion.JobQueue.Job;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 
 /** Does a worker's job on the test's own thread: process every runnable queued job, then return. */
 public class QueueDrainer {
+
+    /** Import this to get a {@code QueueDrainer} bean. */
+    @TestConfiguration(proxyBeanMethods = false)
+    public static class Config {
+        @Bean
+        QueueDrainer queueDrainer(JobQueue queue, DocumentProcessor processor) {
+            return new QueueDrainer(queue, processor);
+        }
+    }
 
     private final JobQueue queue;
     private final DocumentProcessor processor;

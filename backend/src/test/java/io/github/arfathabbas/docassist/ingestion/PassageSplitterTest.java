@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 class PassageSplitterTest {
 
     // Small numbers so the rules are easy to see: close at ~10 words, carry ~4 words over
-    private final PassageSplitter splitter = new PassageSplitter(new IngestionProperties(300, 10, 4, 0, Duration.ofSeconds(1), Duration.ofMinutes(1), 3, Duration.ZERO));
+    private final PassageSplitter splitter = new PassageSplitter(new IngestionProperties(300, 10, 4, 0, Duration.ofSeconds(1), Duration.ofMinutes(1), 3, Duration.ZERO, false));
 
     @Test
     void keepsShortPagesWholeAndNeverCrossesAPageBreak() {

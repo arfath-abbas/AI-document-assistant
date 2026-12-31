@@ -90,6 +90,8 @@ docassist:
     lease: 60s
     max-attempts: 3
     retry-delay: 10s
+    # Drop running headers/footers ("Page 3 of 60") before splitting; measured in docs/evaluation.md
+    remove-repeated-lines: true
   storage:
     s3:
       # Local SeaweedFS from dev-up.ps1 / docker-compose.yml by default
@@ -99,6 +101,11 @@ docassist:
       access-key: ${S3_ACCESS_KEY:docassist}
       secret-key: ${S3_SECRET_KEY:docassist-secret}
       path-style: true
+  retrieval:
+    # HYBRID (meaning + keywords) or VECTOR (meaning only); chosen by measurement, see docs/evaluation.md
+    mode: ${DOCASSIST_RETRIEVAL_MODE:HYBRID}
+    candidates: 30
+    rrf-k: 60
   chat:
     top-k: 6
   security:

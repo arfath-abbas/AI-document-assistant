@@ -5,8 +5,6 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-import io.github.arfathabbas.docassist.ingestion.DocumentProcessor;
-import io.github.arfathabbas.docassist.ingestion.JobQueue;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.context.ImportTestcontainers;
@@ -37,7 +35,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
         "docassist.ingestion.retry-delay=0s"})
 @AutoConfigureMockMvc
 @ImportTestcontainers({TestcontainersConfiguration.class, TestLogin.class})
-@Import({IntegrationTestConfig.TestBeans.class})
+@Import({IntegrationTestConfig.TestBeans.class, QueueDrainer.Config.class})
 public @interface IntegrationTestConfig {
 
     String USER = "8f14e45f-ceea-4672-8b2a-1c1f1e3c0a11";
@@ -50,10 +48,6 @@ public @interface IntegrationTestConfig {
             return new ScriptedChatModel();
         }
 
-        @Bean
-        QueueDrainer queueDrainer(JobQueue queue, DocumentProcessor processor) {
-            return new QueueDrainer(queue, processor);
-        }
 
         @Bean
         MockMvcBuilderCustomizer loggedInByDefault() {
