@@ -11,6 +11,12 @@ export interface AppConfig {
     /** The public browser client in that realm */
     clientId: string;
   };
+  /**
+   * Where the backend API is, when it isn't on the same address as the app (e.g. the app on
+   * Cloudflare Pages, the API on its own server): "https://api.example.com", no trailing
+   * slash. Empty (or left out) means the same address, as when running locally.
+   */
+  apiUrl: string;
 }
 
 export async function loadAppConfig(fetchFn: typeof fetch = fetch): Promise<AppConfig> {
@@ -23,5 +29,16 @@ export async function loadAppConfig(fetchFn: typeof fetch = fetch): Promise<AppC
   if (!keycloak?.url || !keycloak.realm || !keycloak.clientId) {
     throw new Error('/app-config.json needs keycloak.url, keycloak.realm and keycloak.clientId');
   }
-  return config as AppConfig;
+  return { keycloak, apiUrl: normaliseApiUrl(config.apiUrl) };
+}
+
+/** "", or the address without a trailing slash; anything that isn't an http(s) address is refused. */
+function normaliseApiUrl(value: unknown): string {
+  if (value === undefined || value === null || value === '') {
+    return '';
+  }
+  if (typeof value !== 'string' || !/^https?:\/\/[^\s/]+(:\d+)?(\/[^\s]*)?$/i.test(value)) {
+    throw new Error('/app-config.json: apiUrl must be an http(s) address like https://api.example.com');
+  }
+  return value.replace(/\/+$/, '');
 }

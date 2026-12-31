@@ -6,8 +6,6 @@
   </head>
   <body>
     <!-- Keycloak loads this in a hidden frame to check for an existing login without leaving the app -->
-    <script>
-      parent.postMessage(location.href, location.origin);
-    </script>
+    <script src="/silent-check-sso.js"></script>
   </body>
 </html>

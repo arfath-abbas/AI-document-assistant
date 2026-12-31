@@ -4,10 +4,48 @@ Upload PDFs, ask questions in plain English, and get answers that stream in word
 
 Built with Angular, Spring Boot, Spring AI, Postgres + pgvector and Keycloak, on free tiers only.
 
-> **Status:** milestone 8. Sign in (or create an account, or use GitHub), upload PDFs or try the sample, ask questions and watch the answer stream in; clicking a citation opens the PDF page beside the answer with the passage highlighted. Light and dark themes, and a phone layout. Every user only ever sees their own documents. Answer quality is measured on a fixed question set, and CI fails if search gets worse. Free-tier limits with clear messages, a backup model when Gemini is out of quota, and clean-up of abandoned accounts' files. Tested end to end in a real browser, with accessibility checks; API described in OpenAPI. Hosting follows. Planned design and decisions: [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md).
+> **Status:** milestone 9 (everything but the hosting itself; the server doesn't exist yet). Sign in (or create an account, or use GitHub), upload PDFs or try the sample, ask questions and watch the answer stream in; clicking a citation opens the PDF page beside the answer with the passage highlighted. Light and dark themes, and a phone layout. Every user only ever sees their own documents. Answer quality is measured on a fixed question set, and CI fails if search gets worse. Free-tier limits with clear messages, a backup model when Gemini is out of quota, and clean-up of abandoned accounts' files. Tested end to end in a real browser, with accessibility checks; API described in OpenAPI, backend packaged as a multi-architecture container image, deployment guide ready (nothing is deployed yet). Planned design and decisions: [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md).
+
+![Asking a question, opening the cited page with the passage highlighted, and switching to the dark theme](docs/images/demo.gif)
+
+| Reading room | Night reading | On a phone |
+|---|---|---|
+| ![The reading room: library, answer with numbered citations, and the cited PDF page with the passage highlighted](docs/images/reading-room.png) | ![The same in the dark theme](docs/images/reading-room-dark.png) | ![The source on a phone, one pane at a time](docs/images/phone.png) |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Browser
+        UI[Angular app<br/>reading room + pdf.js viewer]
+    end
+    KC[Keycloak<br/>login, PKCE]
+    subgraph Backend[Spring Boot backend]
+        API[REST + SSE API<br/>JWT checks, limits]
+        W[Ingestion workers<br/>PDFBox, splitter, ONNX embedder]
+        R[Retrieval<br/>vector + full-text, RRF]
+        L[Answers<br/>Spring AI, citation filter]
+    end
+    PG[(Postgres + pgvector<br/>jobs, passages, row-level security)]
+    S3[(S3-compatible storage<br/>original PDFs)]
+    GM[Gemini]
+    GQ[Groq, fallback]
+    UI -- sign in --> KC
+    UI -- "upload, ask, token" --> API
+    API --> PG
+    API --> S3
+    API -- "queue a job" --> PG
+    PG -- "SKIP LOCKED" --> W
+    W --> S3
+    W -- passages + vectors --> PG
+    API --> R --> PG
+    R --> L
+    L --> GM
+    L -. "if Gemini fails" .-> GQ
+    API -. "events and answer tokens (SSE)" .-> UI
+```
 
 ## How it works so far
-
 1. **Sign in**: Keycloak (self-hosted) handles accounts, passwords and "Sign in with GitHub". The Angular app uses the authorization code flow with PKCE: the browser goes to Keycloak's page, comes back with a one-time code, and only that tab can turn it into tokens. Every API call carries the access token; Spring Security checks its signature, issuer, expiry and that it was issued for this API.
 2. **Upload** (`POST /api/documents`): the file is checked, stored in S3-compatible object storage under the user's folder, and queued. The reply comes at once; the browser follows the progress live (`GET /api/documents/events`, Server-Sent Events).
 3. **Process in the background**: worker threads take jobs from a queue table in Postgres (`SELECT … FOR UPDATE SKIP LOCKED`, so two workers never take the same job). A job held by a worker that crashed is taken over once its lease runs out; temporary errors are retried with a growing wait. Apache PDFBox reads the text page by page; it's split into passages of about 250 words that never cross a page break, so each passage has one exact page number.
@@ -30,12 +68,12 @@ Built with Angular, Spring Boot, Spring AI, Postgres + pgvector and Keycloak, on
 | Answers citing a page that answers the question | 52 of 55 (95%) |
 | Questions the documents can't answer, replied "not found" | 10 of 10 |
 | Time to the answer appearing (Gemini 3.5 Flash-Lite, free tier) | median 2.7 s, 95th percentile 5.3 s, almost all of it waiting for Gemini |
-
-Quality numbers are from 65 questions about three public-domain government PDFs (`eval/`). How they're measured, what still goes wrong, and why hybrid search and header removal were kept: [`docs/evaluation.md`](docs/evaluation.md).
-
 | Backend memory (`-Xmx512m`) | ~450 MB idle, 676 MB at peak while processing the 36-page sample and answering; the Java heap itself is under 100 MB, most of the rest is the embedding model and ONNX Runtime |
 | Lighthouse, welcome page (production build, gzip) | Mobile: performance 95, accessibility 100, best practices 100, SEO 100. Desktop: 100 / 100 / 100 / 100 |
 | Download size | 87 kB (gzipped) to first screen; the reading room adds 35 kB, the PDF viewer 112 kB the first time a source is opened |
+| Backend container image | 613 MB (Temurin 25 JRE + the jar); starts in 17 s and reports healthy, running as a non-root user |
+
+Quality numbers are from 65 questions about three public-domain government PDFs (`eval/`). How they're measured, what still goes wrong, and why hybrid search and header removal were kept: [`docs/evaluation.md`](docs/evaluation.md).
 
 Laptop: AMD Ryzen AI 9 HX PRO 375, JDK 25. Re-measured on the server later.
 
@@ -50,12 +88,16 @@ Laptop: AMD Ryzen AI 9 HX PRO 375, JDK 25. Re-measured on the server later.
 | `scripts` | `dev-up.ps1` / `dev-down.ps1`: the same services with plain Podman on Windows (no compose tool needed); `keycloak-github.ps1`: adds GitHub sign-in |
 | `e2e` | Playwright end-to-end tests of the whole app, with accessibility checks |
 | `eval` | Question set with known answers, and the public-domain PDFs it's about |
-| `docs` | Project notes, decisions and the evaluation write-up |
+| `deploy` | Compose file and Caddyfile for running the backend image on a server |
+| `docs` | Project notes, decisions, the evaluation write-up, the deployment guide, the OpenAPI description and the pictures above |
 
 The frontend is organised by role: `core/` (API clients, login, theme, HTTP helpers), `shared/` (small reusable pieces), and `features/` (`chat` for the reading room, `reader` for the PDF source viewer, `welcome`), one folder per component.
 
-## Prerequisites
+## Deploying
 
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) is the guide: Cloudflare Pages for the frontend, a container on a server for the backend (CI publishes `ghcr.io/arfath-abbas/ai-document-assistant-backend` for x64 and arm64 after every green push to `main`), Postgres with pgvector, Keycloak and Oracle Object Storage as the supporting services. It also lists what has been tested (the image, the frontend with its security headers, the API on a different address from the app) and what couldn't be without a real server.
+
+## Prerequisites
 - JDK 25
 - Node 24 and npm 11
 - Podman (or Docker)

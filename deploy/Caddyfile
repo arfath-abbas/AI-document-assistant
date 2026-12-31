@@ -1,0 +1,12 @@
+# Caddy gets and renews the HTTPS certificate for API_HOST by itself (the name must point
+# at this server, and ports 80 and 443 must be open).
+{$API_HOST} {
+	# Answers and progress are Server-Sent Events: send each piece as it arrives
+	reverse_proxy backend:8090 {
+		flush_interval -1
+	}
+	# Uploads are limited to 20 MB by the app; this stops oversized bodies earlier
+	request_body {
+		max_size 22MB
+	}
+}

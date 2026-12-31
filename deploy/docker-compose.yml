@@ -1,0 +1,41 @@
+# The backend on a server, behind Caddy (automatic HTTPS). Copy this folder to the server,
+# copy .env.example to .env, fill it in, then: docker compose up -d
+#
+# Postgres (with pgvector), S3-compatible storage and Keycloak are NOT started here: on the
+# shared server they already run for all three projects. docs/DEPLOYMENT.md says what each
+# must provide. Not yet run on a real server; the image itself was run and health-checked.
+name: ai-document-assistant
+services:
+  backend:
+    image: ghcr.io/arfath-abbas/ai-document-assistant-backend:${BACKEND_TAG:-latest}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Java heap; the embedding model and ONNX Runtime use about 300 MB on top
+      JAVA_OPTS: "-Xmx${BACKEND_HEAP_MB:-384}m -Duser.timezone=UTC --enable-native-access=ALL-UNNAMED"
+    volumes:
+      # The embedding model is downloaded once (130 MB); keep it between restarts
+      - models:/models
+    # Only Caddy talks to it
+    expose:
+      - "8090"
+    deploy:
+      resources:
+        limits:
+          memory: ${BACKEND_MEMORY_LIMIT:-1g}
+  caddy:
+    image: docker.io/library/caddy:2
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      API_HOST: ${API_HOST:?set API_HOST in .env, e.g. api.example.com}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+volumes:
+  models:
+  caddy-data:

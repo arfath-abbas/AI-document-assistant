@@ -1,0 +1,4 @@
+# Only the packaged jar goes into the image
+*
+!Dockerfile
+!target/docassist-backend-*-SNAPSHOT.jar
