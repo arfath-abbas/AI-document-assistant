@@ -50,6 +50,9 @@ class AskQuestionsIntegrationTest {
     @Autowired
     private JdbcClient jdbc;
 
+    @Autowired
+    private QueueDrainer queue;
+
     @BeforeEach
     void cleanDatabase() {
         jdbc.sql("TRUNCATE documents CASCADE").update();
@@ -59,8 +62,10 @@ class AskQuestionsIntegrationTest {
     @Test
     void answersFromTheRightPageAndDropsMadeUpCitations() {
         MvcTestResult upload = upload("handbook.pdf", TestPdfs.withPages(TEA, PAYMENT_TERMS, CLIMBING));
-        assertThat(upload).hasStatus(201).bodyJson()
+        assertThat(upload).hasStatus(202);
+        assertThat(mvc.get().uri("/api/documents/" + idOf(upload))).hasStatusOk().bodyJson()
                 .hasPathSatisfying("$.filename", v -> v.assertThat().isEqualTo("handbook.pdf"))
+                .hasPathSatisfying("$.status", v -> v.assertThat().isEqualTo("READY"))
                 .hasPathSatisfying("$.pageCount", v -> v.assertThat().isEqualTo(3))
                 .hasPathSatisfying("$.passageCount", v -> v.assertThat().isEqualTo(3));
 
@@ -135,8 +140,6 @@ class AskQuestionsIntegrationTest {
     void rejectsFilesThatAreNotUsablePdfs() {
         assertThat(upload("notes.pdf", "just some text".getBytes())).hasStatus(422).bodyJson()
                 .hasPathSatisfying("$.detail", v -> v.assertThat().isEqualTo("The file is not a PDF."));
-        assertThat(upload("scan.pdf", TestPdfs.withPages((String) null))).hasStatus(422).bodyJson()
-                .hasPathSatisfying("$.detail", v -> v.assertThat().asString().contains("no selectable text"));
         assertThat(upload("locked.pdf", TestPdfs.passwordProtected(TEA))).hasStatus(422).bodyJson()
                 .hasPathSatisfying("$.detail", v -> v.assertThat().isEqualTo("The PDF is password-protected."));
         assertThat(upload("empty.pdf", new byte[0])).hasStatus(422);
@@ -161,9 +164,12 @@ class AskQuestionsIntegrationTest {
                 .hasPathSatisfying("$.detail", v -> v.assertThat().asString().doesNotContain("RESOURCE_EXHAUSTED"));
     }
 
+    /** Uploads, then processes the queued job straight away (the background workers are off in tests). */
     private MvcTestResult upload(String filename, byte[] content) {
         MockMultipartFile file = new MockMultipartFile("file", filename, "application/pdf", content);
-        return mvc.post().uri("/api/documents").multipart().file(file).exchange();
+        MvcTestResult result = mvc.post().uri("/api/documents").multipart().file(file).exchange();
+        queue.drain();
+        return result;
     }
 
     private MvcTestResult ask(String question) {

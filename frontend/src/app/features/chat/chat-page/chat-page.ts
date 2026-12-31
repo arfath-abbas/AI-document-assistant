@@ -3,30 +3,32 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@ang
 import { ChatTurnView } from '../chat-turn/chat-turn';
 import { DocumentPanel } from '../document-panel/document-panel';
 import { ChatStore } from '../state/chat-store';
+import { DocumentsStore } from '../state/documents-store';
 
 /** The main screen: documents on the left, the conversation on the right. */
 @Component({
   selector: 'app-chat-page',
   imports: [DocumentPanel, ChatTurnView],
-  providers: [ChatStore],
+  providers: [DocumentsStore, ChatStore],
   templateUrl: './chat-page.html',
   styleUrl: './chat-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ChatPage implements OnInit {
-  protected readonly store = inject(ChatStore);
+  protected readonly chat = inject(ChatStore);
+  protected readonly documents = inject(DocumentsStore);
   protected readonly question = signal('');
 
   ngOnInit(): void {
-    this.store.loadDocuments();
+    this.documents.connect();
   }
 
   protected submit(event?: Event): void {
     event?.preventDefault();
-    if (this.store.asking() || !this.question().trim()) {
+    if (this.chat.asking() || !this.question().trim()) {
       return;
     }
-    this.store.ask(this.question());
+    this.chat.ask(this.question());
     this.question.set('');
   }
 

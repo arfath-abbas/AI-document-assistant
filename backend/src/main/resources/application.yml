@@ -73,5 +73,20 @@ docassist:
     # ~250 words is roughly 330 tokens, well inside the model's 512-token limit
     target-words: 250
     overlap-words: 40
+    # Embedding keeps a CPU core busy; the shared server has 2
+    workers: ${DOCASSIST_INGESTION_WORKERS:1}
+    poll-interval: 2s
+    lease: 60s
+    max-attempts: 3
+    retry-delay: 10s
+  storage:
+    s3:
+      # Local SeaweedFS from dev-up.ps1 / docker-compose.yml by default
+      endpoint: ${S3_ENDPOINT:http://localhost:8333}
+      region: ${S3_REGION:us-east-1}
+      bucket: ${S3_BUCKET:docassist-documents}
+      access-key: ${S3_ACCESS_KEY:docassist}
+      secret-key: ${S3_SECRET_KEY:docassist-secret}
+      path-style: true
   chat:
     top-k: 6

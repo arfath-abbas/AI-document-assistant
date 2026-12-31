@@ -35,7 +35,8 @@ public class PassageSearch {
                 SELECT p.id, p.document_id, d.filename, p.page, p.content,
                        1 - (p.embedding <=> CAST(:query AS vector)) AS similarity
                 FROM passages p JOIN documents d ON d.id = p.document_id
-                """ + (filter ? "WHERE p.document_id IN (:documentIds)\n" : "") + """
+                WHERE d.status = 'READY'
+                """ + (filter ? "AND p.document_id IN (:documentIds)\n" : "") + """
                 ORDER BY p.embedding <=> CAST(:query AS vector)
                 LIMIT :limit
                 """;

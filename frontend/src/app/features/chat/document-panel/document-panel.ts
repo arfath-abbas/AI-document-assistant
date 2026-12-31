@@ -1,23 +1,41 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
-import { ChatStore } from '../state/chat-store';
+import { DocumentSummary } from '@core/api/models';
+import { BusyOverlay } from '@shared/busy-overlay/busy-overlay';
 
-/** Upload button and the list of documents, with checkboxes to limit the search. */
+import { DocumentItem } from '../document-item/document-item';
+import { DocumentsStore } from '../state/documents-store';
+
+/** Upload button and the list of documents, with tick boxes to limit the search. */
 @Component({
   selector: 'app-document-panel',
+  imports: [DocumentItem, BusyOverlay],
   templateUrl: './document-panel.html',
   styleUrl: './document-panel.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DocumentPanel {
-  protected readonly store = inject(ChatStore);
+  protected readonly store = inject(DocumentsStore);
 
-  protected onFileChosen(event: Event): void {
+  protected readonly busyLabel = computed(() => {
+    const uploading = this.store.uploading();
+    if (uploading) {
+      return `Uploading ${uploading}`;
+    }
+    const deleting = this.store.documents().find((d) => d.id === this.store.deleting());
+    return deleting ? `Removing ${deleting.filename}` : 'Working…';
+  });
+
+  protected onFilesChosen(event: Event): void {
     const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
+    const files = [...(input.files ?? [])];
     input.value = ''; // so choosing the same file again still triggers a change
-    if (file) {
-      this.store.upload(file);
+    this.store.upload(files);
+  }
+
+  protected remove(document: DocumentSummary): void {
+    if (confirm(`Remove "${document.filename}"? Its passages are deleted and it can't be searched any more.`)) {
+      this.store.delete(document.id);
     }
   }
 }

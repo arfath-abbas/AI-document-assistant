@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntConsumer;
 
 import ai.djl.huggingface.tokenizers.Encoding;
 import ai.djl.huggingface.tokenizers.HuggingFaceTokenizer;
@@ -72,11 +73,12 @@ public class OnnxTextEmbedder implements TextEmbedder, AutoCloseable {
     }
 
     @Override
-    public List<float[]> embedPassages(List<String> passages) {
+    public List<float[]> embedPassages(List<String> passages, IntConsumer progress) {
         List<float[]> result = new ArrayList<>(passages.size());
         int batchSize = Math.max(1, properties.batchSize());
         for (int from = 0; from < passages.size(); from += batchSize) {
             result.addAll(embedBatch(passages.subList(from, Math.min(from + batchSize, passages.size()))));
+            progress.accept(result.size());
         }
         return result;
     }

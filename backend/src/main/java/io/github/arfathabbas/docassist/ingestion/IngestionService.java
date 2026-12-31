@@ -1,19 +1,20 @@
 package io.github.arfathabbas.docassist.ingestion;
 
-import java.util.List;
+import java.util.UUID;
 
+import io.github.arfathabbas.docassist.documents.DocumentEvents;
 import io.github.arfathabbas.docassist.documents.DocumentStore;
 import io.github.arfathabbas.docassist.documents.DocumentSummary;
-import io.github.arfathabbas.docassist.embedding.TextEmbedder;
-import io.github.arfathabbas.docassist.ingestion.PassageSplitter.Passage;
-import io.github.arfathabbas.docassist.ingestion.PdfTextExtractor.PageText;
+import io.github.arfathabbas.docassist.storage.FileStorage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Turns an uploaded PDF into searchable passages: read the text, split it, embed each
- * passage, save. Runs during the upload request for now; milestone 3 moves it to a queue.
+ * Accepts an upload: checks it, stores the original file, records the document and queues
+ * it for the background workers ({@link IngestionWorker}). Returns at once, so a big PDF
+ * doesn't keep the user waiting.
  */
 @Service
 public class IngestionService {
@@ -21,30 +22,56 @@ public class IngestionService {
     private static final Logger log = LoggerFactory.getLogger(IngestionService.class);
 
     private final PdfTextExtractor extractor;
-    private final PassageSplitter splitter;
-    private final TextEmbedder embedder;
-    private final DocumentStore store;
+    private final FileStorage storage;
+    private final DocumentStore documents;
+    private final JobQueue queue;
+    private final DocumentEvents events;
+    private final TransactionTemplate transaction;
+    private final IngestionWorker worker;
 
-    public IngestionService(PdfTextExtractor extractor, PassageSplitter splitter, TextEmbedder embedder,
-            DocumentStore store) {
+    public IngestionService(PdfTextExtractor extractor, FileStorage storage, DocumentStore documents, JobQueue queue,
+            DocumentEvents events, TransactionTemplate transaction, IngestionWorker worker) {
         this.extractor = extractor;
-        this.splitter = splitter;
-        this.embedder = embedder;
-        this.store = store;
+        this.storage = storage;
+        this.documents = documents;
+        this.queue = queue;
+        this.events = events;
+        this.transaction = transaction;
+        this.worker = worker;
     }
 
-    public DocumentSummary ingest(String filename, byte[] pdf) {
-        long start = System.nanoTime();
-        List<PageText> pages = extractor.extract(pdf);
-        List<Passage> passages = splitter.split(pages);
-        long extracted = System.nanoTime();
-        // Slow part, done before the transaction so no database connection is held meanwhile.
-        List<float[]> embeddings = embedder.embedPassages(passages.stream().map(Passage::text).toList());
-        long embedded = System.nanoTime();
-        DocumentSummary document = store.save(filename, pdf.length, pages.size(), passages, embeddings);
-        log.info("Ingested '{}': {} pages, {} passages; read+split {} ms, embed {} ms, save {} ms",
-                filename, pages.size(), passages.size(), (extracted - start) / 1_000_000,
-                (embedded - extracted) / 1_000_000, (System.nanoTime() - embedded) / 1_000_000);
+    /**
+     * @throws RejectedPdfException if the file is clearly unusable (checked before anything is stored)
+     */
+    public DocumentSummary submit(String filename, byte[] pdf) {
+        int pages = extractor.inspect(pdf);
+        UUID id = UUID.randomUUID();
+        String key = "documents/" + id + ".pdf";
+        // File first: if storing it fails nothing is recorded; if the database step fails
+        // afterwards, the file is removed again.
+        storage.put(key, pdf, "application/pdf");
+        DocumentSummary document;
+        try {
+            document = transaction.execute(status -> {
+                DocumentSummary created = documents.createQueued(id, filename, pdf.length, pages, key);
+                queue.enqueue(id);
+                return created;
+            });
+        } catch (RuntimeException e) {
+            deleteQuietly(key);
+            throw e;
+        }
+        log.info("Queued '{}' ({} pages, {} bytes) as {}", filename, pages, pdf.length, id);
+        events.publish(document);
+        worker.wakeUp();
         return document;
+    }
+
+    private void deleteQuietly(String key) {
+        try {
+            storage.delete(key);
+        } catch (RuntimeException e) {
+            log.warn("Could not remove {} after a failed upload: {}", key, e.toString());
+        }
     }
 }

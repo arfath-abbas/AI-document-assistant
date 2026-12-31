@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 
 import { AnswersApi } from './answers-api';
-import { AnswerEvent } from './models';
+import { AnswerEvent } from '../models';
 
 const DONE = { found: true, answer: 'Due in 45 days [1].', citations: [] };
 

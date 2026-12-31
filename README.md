@@ -4,20 +4,22 @@ Upload PDFs, ask questions in plain English, and get answers that stream in word
 
 Built with Angular, Spring Boot, Spring AI, Postgres + pgvector and Keycloak, on free tiers only.
 
-> **Status:** milestone 2. A basic Angular screen lets you upload PDFs, ask questions and watch the answer stream in; clicking a citation opens the passage it came from. Login, background processing of uploads, the final visual design and the rest follow. Planned design and decisions: [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md).
+> **Status:** milestone 3. A basic Angular screen lets you upload PDFs (processed in the background, with live progress), ask questions and watch the answer stream in; clicking a citation opens the passage it came from. Login, the final visual design and the rest follow. Planned design and decisions: [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md).
 
 ## How it works so far
 
-1. **Upload** (`POST /api/documents`): Apache PDFBox reads the text page by page. It's split into passages of about 250 words that never cross a page break, so each passage has one exact page number.
-2. **Embed**: each passage is turned into 384 numbers by the open-source [bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) model, run inside the Java app with ONNX Runtime (no API calls, no quota). Stored in Postgres with pgvector.
-3. **Ask** (`POST /api/questions/stream`): the question is embedded the same way, and pgvector finds the 6 closest passages. Gemini gets them numbered and must cite them like `[2]`. The answer streams to the browser as Server-Sent Events while it's written. Citation numbers that weren't one of the passages are removed before they're shown, even mid-stream, and the app says "not found" instead of guessing.
-4. **Read**: the Angular app renders the answer as Markdown (raw HTML from the model is shown as text, so a document can't inject markup), with each `[n]` as a link to its source passage and page.
+1. **Upload** (`POST /api/documents`): the file is checked, stored in S3-compatible object storage, and queued. The reply comes at once; the browser follows the progress live (`GET /api/documents/events`, Server-Sent Events).
+2. **Process in the background**: worker threads take jobs from a queue table in Postgres (`SELECT … FOR UPDATE SKIP LOCKED`, so two workers never take the same job). A job held by a worker that crashed is taken over once its lease runs out; temporary errors are retried with a growing wait. Apache PDFBox reads the text page by page; it's split into passages of about 250 words that never cross a page break, so each passage has one exact page number.
+3. **Embed**: each passage is turned into 384 numbers by the open-source [bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) model, run inside the Java app with ONNX Runtime (no API calls, no quota). Stored in Postgres with pgvector.
+4. **Ask** (`POST /api/questions/stream`): the question is embedded the same way, and pgvector finds the 6 closest passages. Gemini gets them numbered and must cite them like `[2]`. The answer streams to the browser as Server-Sent Events while it's written. Citation numbers that weren't one of the passages are removed before they're shown, even mid-stream, and the app says "not found" instead of guessing.
+5. **Read**: the Angular app renders the answer as Markdown (raw HTML from the model is shown as text, so a document can't inject markup), with each `[n]` as a link to its source passage and page.
 
 ## Measured so far
 
 | What | Result |
 |---|---|
-| Ingesting IRS Publication 15 (60 pages, 1.9 MB) | 14.2 s total: 1.6 s reading + splitting, 12.2 s embedding 273 passages, 0.2 s saving |
+| Uploading IRS Publication 15 (60 pages, 1.9 MB) | Reply in 0.5 s; searchable ~15 s later (1.5 s reading + splitting, 12.9 s embedding 268 passages, 0.15 s saving) |
+| Backend killed halfway through processing, then restarted | The job was picked up again by itself and finished (once its 60 s lease ran out) |
 | Time to first word of an answer (Gemini 3.5 Flash-Lite, free tier) | ~1.5–6 s, mostly waiting for Gemini; short answers then arrive within ~0.3 s |
 
 Laptop: AMD Ryzen AI 9 HX PRO 375, JDK 25. Re-measured on the server later.
@@ -87,6 +89,6 @@ cd backend && ./mvnw verify          # unit + Testcontainers tests (needs Podman
 cd frontend && npm test -- --watch=false
 ```
 
-Backend tests use a real Postgres + pgvector container and the real embedding model; only Gemini is replaced by a scripted stand-in, so tests need no API key. One test runs the real web server to check that answer pieces reach the client as they're produced, not all at the end.
+Backend tests use real Postgres + pgvector and SeaweedFS containers and the real embedding model; only Gemini is replaced by a scripted stand-in, so tests need no API key. The queue tests run 8 workers claiming at once and check none get the same job; one test runs the real web server and worker to check that progress and answer pieces reach the client as they happen.
 
 CI runs both on every push and pull request (`.github/workflows/ci.yml`), with the backend tested on both x64 and arm64.

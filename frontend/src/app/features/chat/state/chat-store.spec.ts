@@ -1,36 +1,26 @@
 import { TestBed } from '@angular/core/testing';
-import { Subject, of, throwError } from 'rxjs';
-import { HttpErrorResponse } from '@angular/common/http';
+import { Subject } from 'rxjs';
 
-import { AnswersApi } from '@core/api/answers-api';
-import { DocumentsApi } from '@core/api/documents-api';
-import { AnswerEvent, DocumentSummary } from '@core/api/models';
+import { AnswersApi } from '@core/api/answers/answers-api';
+import { AnswerEvent } from '@core/api/models';
 
 import { ChatStore } from './chat-store';
-
-const DOC: DocumentSummary = {
-  id: 'd1',
-  filename: 'terms.pdf',
-  sizeBytes: 1000,
-  pageCount: 2,
-  passageCount: 3,
-  createdAt: '2026-12-31T00:00:00Z',
-};
+import { DocumentsStore } from './documents-store';
 
 describe('ChatStore', () => {
   let store: ChatStore;
   let answers: Subject<AnswerEvent>;
   let streamCalls: { question: string; ids: string[] }[];
-  let documentsApi: { list: ReturnType<typeof vi.fn>; upload: ReturnType<typeof vi.fn> };
+  let searchIds: string[];
 
   beforeEach(() => {
     answers = new Subject<AnswerEvent>();
     streamCalls = [];
-    documentsApi = { list: vi.fn(() => of([DOC])), upload: vi.fn() };
+    searchIds = [];
     TestBed.configureTestingModule({
       providers: [
         ChatStore,
-        { provide: DocumentsApi, useValue: documentsApi },
+        { provide: DocumentsStore, useValue: { searchIds: () => searchIds } },
         {
           provide: AnswersApi,
           useValue: {
@@ -55,10 +45,16 @@ describe('ChatStore', () => {
     expect(store.turns()[0].text).toBe('Due in 45 days [1] .');
 
     const citation = { number: 1, documentId: 'd1', filename: 'terms.pdf', page: 2, text: '45 days' };
-    answers.next({ type: 'done', answer: { found: true, answer: 'Due in 45 days [1].', citations: [citation] } });
+    answers.next({
+      type: 'done',
+      answer: { found: true, answer: 'Due in 45 days [1].', citations: [citation] },
+    });
 
-    const turn = store.turns()[0];
-    expect(turn).toMatchObject({ status: 'done', text: 'Due in 45 days [1].', citations: [citation] });
+    expect(store.turns()[0]).toMatchObject({
+      status: 'done',
+      text: 'Due in 45 days [1].',
+      citations: [citation],
+    });
     expect(store.asking()).toBe(false);
   });
 
@@ -71,13 +67,11 @@ describe('ChatStore', () => {
     expect(store.turns()).toHaveLength(1);
   });
 
-  it('searches only the ticked documents', () => {
-    store.toggleSelected('d1');
-    store.toggleSelected('d2');
-    store.toggleSelected('d2');
+  it('searches the documents the documents store says to', () => {
+    searchIds = ['d1', 'd3'];
     store.ask('Q?');
 
-    expect(streamCalls[0].ids).toEqual(['d1']);
+    expect(streamCalls[0].ids).toEqual(['d1', 'd3']);
   });
 
   it('shows errors and lets the user stop an answer', () => {
@@ -89,28 +83,5 @@ describe('ChatStore', () => {
     store.stop();
     expect(store.turns()[1].status).toBe('stopped');
     expect(answers.observed).toBe(false);
-  });
-
-  it('loads documents and adds an uploaded one to the top', () => {
-    store.loadDocuments();
-    expect(store.documents()).toEqual([DOC]);
-
-    const uploaded = { ...DOC, id: 'd2', filename: 'new.pdf' };
-    documentsApi.upload.mockReturnValue(of(uploaded));
-    store.upload(new File(['%PDF-'], 'new.pdf'));
-
-    expect(store.documents().map((d) => d.id)).toEqual(['d2', 'd1']);
-    expect(store.uploading()).toBeNull();
-  });
-
-  it('shows the reason an upload was rejected', () => {
-    documentsApi.upload.mockReturnValue(
-      throwError(() => new HttpErrorResponse({ status: 422, error: { detail: 'The file is not a PDF.' } })),
-    );
-
-    store.upload(new File(['hello'], 'notes.pdf'));
-
-    expect(store.uploadError()).toBe('The file is not a PDF.');
-    expect(store.uploading()).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 package io.github.arfathabbas.docassist.ingestion;
 
+import java.time.Duration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -12,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 class PdfTextExtractorTest {
 
-    private final PdfTextExtractor extractor = new PdfTextExtractor(new IngestionProperties(3, 250, 40));
+    private final PdfTextExtractor extractor = new PdfTextExtractor(new IngestionProperties(3, 250, 40, 0, Duration.ofSeconds(1), Duration.ofMinutes(1), 3, Duration.ZERO));
 
     @Test
     void readsTextPageByPage() {
@@ -22,6 +23,15 @@ class PdfTextExtractorTest {
         assertThat(pages.get(0).text()).contains("Alpha page.");
         assertThat(pages.get(1).text()).isBlank();
         assertThat(pages.get(2).text()).contains("Gamma page.");
+    }
+
+    @Test
+    void inspectCountsPagesWithoutNeedingText() {
+        assertThat(extractor.inspect(TestPdfs.withPages(null, null))).isEqualTo(2);
+        assertThatThrownBy(() -> extractor.inspect(TestPdfs.withPages("1", "2", "3", "4")))
+                .isInstanceOf(RejectedPdfException.class).hasMessageContaining("limit is 3");
+        assertThatThrownBy(() -> extractor.inspect(TestPdfs.passwordProtected("x")))
+                .isInstanceOf(RejectedPdfException.class).hasMessage("The PDF is password-protected.");
     }
 
     @Test

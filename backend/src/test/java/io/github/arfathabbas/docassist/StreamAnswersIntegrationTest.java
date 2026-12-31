@@ -37,6 +37,9 @@ class StreamAnswersIntegrationTest {
     @Autowired
     private ObjectMapper json;
 
+    @Autowired
+    private QueueDrainer queue;
+
     record Event(String name, JsonNode data) {
     }
 
@@ -121,7 +124,8 @@ class StreamAnswersIntegrationTest {
 
     private void upload(byte[] pdf) {
         MockMultipartFile file = new MockMultipartFile("file", "terms.pdf", "application/pdf", pdf);
-        assertThat(mvc.post().uri("/api/documents").multipart().file(file)).hasStatus(201);
+        assertThat(mvc.post().uri("/api/documents").multipart().file(file)).hasStatus(202);
+        queue.drain();
     }
 
     private List<Event> stream(String question) {

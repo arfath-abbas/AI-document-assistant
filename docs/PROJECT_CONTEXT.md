@@ -9,8 +9,22 @@ Update this file after every decision.
 - **Milestone 0 (skeleton + CI): done.** Committed by the owner (`505aee3`); GitHub Actions CI passed.
 - **Milestone 1 (walking skeleton, backend only): done.** 38 backend tests (incl. Testcontainers pgvector and the real embedding model), 96% instruction / 91% branch coverage. IRS Publication 15 (60 pages) ingested in 14.2 s. The owner tried it with a real Gemini key: works. Committed by the owner (`b1d6dcb`); CI passed on x64 **and arm64** (the ONNX model runs on ARM).
 - The owner keeps the Gemini key out of files; on the work laptop it's set per PowerShell window (`$env:GEMINI_API_KEY`) or as a user environment variable. Running the backend locally also needs `JAVA_TOOL_OPTIONS` with the Zscaler truststore (see Local environment).
-- **Milestone 2 (streaming + basic chat screen): built and verified locally** on 31 Dec 2026: 57 backend tests and 27 Angular tests pass; production build OK (initial 69 kB gzipped, chat page lazy 27 kB). Live: real Gemini answers stream through the Angular dev-server proxy on 4201. **The owner hasn't tried the screen in a browser yet.** Not committed yet.
-- Next: owner tries the screen; then milestone 3 (async ingestion: Postgres job queue, progress statuses, originals in S3 storage).
+- **Milestone 2 (streaming + basic chat screen): done.** Committed by the owner (`37a904f`), plus the frontend folder restructure (`7833ecc`); CI passed (x64, arm64, frontend).
+- **Milestone 3 (background processing, progress, original files in S3 storage): built and verified locally** on 31 Dec 2026: 73 backend tests and 41 Angular tests pass; production build OK (initial 70 kB gzipped, chat page lazy 29 kB). Live: IRS Publication 15 upload replied in 0.5 s (was 14.2 s), progress arrived live through the dev server, READY after ~15 s; killing the backend mid-embedding and restarting it resumed the job (READY 65 s after restart, attempt 2). **The owner hasn't tried it in a browser yet.** Not committed yet.
+- Next: owner tries it; then milestone 4 (Keycloak login, GitHub login, per-user isolation with row-level security).
+
+## Built so far (milestone 3)
+
+- **Upload** (`POST /api/documents`) now returns **202** quickly with the document in status `QUEUED`. `PdfTextExtractor.inspect` checks it first (PDF? password? ≤ 300 pages?) so obviously bad files still get an immediate 422; a PDF with no selectable text is only found during processing and ends as `FAILED`. Order: file stored first, then document row + job row in one transaction; if the database step fails the file is removed again.
+- **Statuses** (`documents.status`, Flyway `V2`): `QUEUED → READING → EMBEDDING (progressDone/progressTotal, updated after each batch of 16) → READY`, or `FAILED` with `error` written for the user. Documents from milestones 1–2 became `READY`. Search only uses `READY` documents.
+- **Queue** = `ingestion_jobs` table (decision #12). `JobQueue.claim` = one `UPDATE … WHERE id = (SELECT … FOR UPDATE SKIP LOCKED)` that takes the oldest runnable job: `QUEUED` with `run_after` passed, or `RUNNING` with an expired lease (`locked_until`). Each claim sets a new `claim_token`; `renew`, `complete` and `retryLater` only work with the current token, so a worker that lost its job can't save or fail it. Finished jobs are deleted (the document keeps the outcome). Deleting a document cascades to its job.
+- **Worker** (`IngestionWorker`, SmartLifecycle): `docassist.ingestion.workers` platform threads (default 1; embedding keeps a core busy), polling every 2 s and woken at once by an upload; lease 60 s, renewed every 20 s while working. `DocumentProcessor`: `RejectedPdfException` → `FAILED` at once; any other error → retry after 10 s, 20 s… up to 3 tries (status back to `QUEUED` with "trying again shortly"), then `FAILED` ("please try uploading again"). Saving the passages and deleting the job happen in one transaction, and only if the job is still ours. A document deleted mid-processing is noticed at the next progress update and the work stops.
+- **Live updates**: `GET /api/documents/events` (SSE via `SseEmitter`, 30-minute timeout, keep-alive comment every 25 s): a `ready` event once live, then a `document` event per change, from the in-memory `DocumentEvents` (Reactor sink; each subscriber has its own 1,000-item buffer). One app instance only; several would need e.g. Postgres LISTEN/NOTIFY. Clients load the list after `ready` and keep the newest `updatedAt` per document.
+- **Delete** (`DELETE /api/documents/{id}`, 204/404): rows (passages and job cascade), then the stored file (a failure there is only logged). Added because failed uploads otherwise pile up.
+- **Storage** (decision #13): `FileStorage` / `S3FileStorage` on AWS SDK v2 (`s3` + the small `url-connection-client`; Apache and Netty clients excluded). Settings `docassist.storage.s3.*` (`S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`), path-style, bucket `docassist-documents` created at startup if missing. Object key `documents/<uuid>.pdf` (milestone 4 adds the user). SDK checksums set to `WHEN_REQUIRED`, since SDK ≥ 2.30 adds checksums by default that several S3-compatible services (incl. Oracle's) reject.
+- **Tests**: `TestcontainersConfiguration` now holds static Postgres + **SeaweedFS** containers shared by all test contexts (`@ImportTestcontainers`); a second set per context made Podman on Windows drop a request ("localhost:2375 failed to respond"). In `@IntegrationTestConfig` the workers are off and tests process jobs on their own thread with `QueueDrainer` (no timing guesses). `JobQueueIntegrationTest`: 8 concurrent claims never share a job, lease take-over with stale tokens refused, retry delay, oldest first, cascade on delete. `DocumentProcessingIntegrationTest`: statuses and events, scanned PDF fails, temporary errors retried 3× then give up, recovery after a temporary error, delete (incl. while queued), unusable files refused before anything is stored, only READY searched. `RealServerIntegrationTest` (real server + real worker): events stream shows `QUEUED, READING, EMBEDDING, READY` live, and the answer-flush check from milestone 2; it stops its worker afterwards so it can't take other tests' jobs.
+- **Frontend**: `DocumentsStore` (new, `features/chat/state/`) connects to the events stream, loads the list after `ready`, applies changes that arrive meanwhile, keeps the newest version, reconnects (1 s after the server ends the stream; 1, 2, 4… up to 30 s after errors; `RECONNECT_DELAY_MS` token so tests use 100 ms). Multi-file upload, one after another. `ChatStore` now only holds the conversation and asks `DocumentsStore.searchIds()` (ticked and READY). New `document-item` component (status text, progress bar while indexing, failure reason, Remove with a confirm), `shared/busy-overlay` (spinner + backdrop over the documents panel during upload/delete; also blocks double clicks, per the owner's UI preference). `core/http/sse/sse-stream.ts` (`readSse`) shared by the answers and documents streams.
+- Seen on the real PDF, for milestone 5: some passages start with page header noise ("Page 33 of 60 Fileid: …").
 
 ## Built so far (milestone 2)
 
@@ -21,19 +35,25 @@ Update this file after every decision.
 - Splitter fix found on the real IRS PDF: words broken at line ends with a **soft hyphen (U+00AD)** or U+2010 came out as "Thurs- day"; now joined, and leftover soft hyphens removed. Documents uploaded before this fix keep the old text (re-upload to fix).
 - `frontend/` (basic screen; the full "reading room" design is milestone 6): `ChatPage` (lazy route) with `DocumentPanel` (upload button, list with checkboxes to limit the search, upload errors from problem details) and `ChatTurnView` (question, streamed answer, "Searching your documents…", Stop, sources as `<details>` with file, page and passage text; clicking a `[n]` marker opens its source). State in `ChatStore` (signals); one question at a time. `AnswersApi` streams with **HttpClient + fetch backend + `reportProgress`** (not `EventSource`, which can't POST or send the Authorization header needed in milestone 4) and its own `SseParser`. Answers rendered with **marked 18** (MIT): raw HTML tokens are escaped, then Angular's `[innerHTML]` sanitiser runs; `[n]` become `<a class="cite" href="#cite-n">` handled by a click listener. Design tokens (CSS variables) in `styles.scss` for milestone 6 to build on.
 - Dev server now on **port 4201** (`angular.json`), because the trading-dashboard dev server uses 4200.
-- **Frontend folder layout (owner asked for it: no crowded folders):** organised by role and feature, one folder per component (its `.ts`, `.html`, `.scss`, `.spec.ts`), at most ~4 files per folder. Import aliases `@core/*` and `@features/*` (`tsconfig.json` `paths`) instead of long `../../../` paths; imports inside a feature stay relative. Keep this pattern for new code:
+- **Frontend folder layout (owner asked for it: no crowded folders):** organised by role and feature, one folder per component (its `.ts`, `.html`, `.scss`, `.spec.ts`), at most ~4 files per folder. Import aliases `@core/*`, `@features/*` and `@shared/*` (`tsconfig.json` `paths`) instead of long `../../../` paths; imports inside a feature stay relative. Keep this pattern for new code (layout as of milestone 3):
   ```
   src/app/
     app.ts|html|scss|spec.ts, app.config.ts, app.routes.ts   (shell, providers, routes)
     core/                     app-wide, no UI
-      api/                    backend calls + JSON shapes: models, documents-api, answers-api (+spec)
-      http/                   HTTP helpers: problem (error messages), sse-parser (+specs)
+      api/models.ts           JSON shapes
+      api/answers/            answers-api (+spec): streamed answers
+      api/documents/          documents-api (+spec): list, upload, delete, live events
+      http/                   problem (error messages) (+spec)
+      http/sse/               sse-parser (+spec), sse-stream (readSse over HttpClient)
+    shared/
+      busy-overlay/           spinner + backdrop for quick actions
     features/
       chat/                   the chat screen
         chat-page/            page component (lazy route), composes the parts below
         chat-turn/            one question + streamed answer + sources (+spec)
         document-panel/       upload button + document list
-        state/                chat-store (signals) (+spec)
+        document-item/        one document: status, progress, remove (+spec)
+        state/                chat-store, documents-store (signals) (+specs)
         rendering/            answer-html: Markdown + citation links (+spec)
   ```
 - Measured: Gemini 3.5 Flash-Lite takes ~1.5–6 s to the first piece (it "thinks" first), then a short answer arrives within ~0.3 s. Setting the thinking level to MINIMAL or LOW made no consistent difference over 3 tries each, so left at the default.
@@ -55,6 +75,8 @@ Update this file after every decision.
 | What | Result | How / where |
 |---|---|---|
 | Ingestion, IRS Publication 15 (60 pages, 1.9 MB, public domain) | **14.2 s**: read + split 1.6 s, embed 12.2 s (273 passages, ~45 ms each, batches of 16), save 0.2 s | Live run, local Postgres, owner's laptop (AMD Ryzen AI 9 HX PRO 375, JDK 25), 31 Dec 2026. Re-measure on the 2-CPU ARM server |
+| Upload reply, same PDF (milestone 3, background processing) | **0.5 s** to `202 QUEUED`; READY after ~15 s (read + split 1.5 s, embed 12.9 s for 268 passages, save 0.15 s); 18 progress events | Live run through the Angular dev-server proxy, 31 Dec 2026 |
+| Crash recovery | Backend killed at 32/268 passages, restarted: job taken over when the 60 s lease ran out, READY 65 s after restart (attempt 2) | Same run |
 | Backend memory | not measured yet | |
 
 ## Built so far (milestone 0)

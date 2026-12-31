@@ -1,0 +1,35 @@
+<div class="item" [class.failed]="document().status === 'FAILED'">
+  @if (ready()) {
+    <input
+      type="checkbox"
+      [id]="'doc-' + document().id"
+      [checked]="selected()"
+      [disabled]="disabled()"
+      (change)="toggled.emit()"
+    />
+  } @else {
+    <span class="marker" aria-hidden="true">{{ working() ? '…' : '!' }}</span>
+  }
+
+  <label class="name" [attr.for]="ready() ? 'doc-' + document().id : null">{{ document().filename }}</label>
+
+  <button
+    type="button"
+    class="remove"
+    [disabled]="disabled()"
+    [attr.aria-label]="'Remove ' + document().filename"
+    (click)="removed.emit()"
+  >
+    Remove
+  </button>
+
+  <p class="status" [class.error]="document().status === 'FAILED'" aria-live="polite">
+    {{ statusText() }}
+  </p>
+
+  @if (percent() !== null) {
+    <progress max="100" [value]="percent()" [attr.aria-label]="'Indexing ' + document().filename">
+      {{ percent() }}%
+    </progress>
+  }
+</div>

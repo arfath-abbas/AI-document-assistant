@@ -1,47 +1,109 @@
 package io.github.arfathabbas.docassist.documents;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
+import java.util.UUID;
 
 import io.github.arfathabbas.docassist.ingestion.IngestionService;
 import io.github.arfathabbas.docassist.ingestion.RejectedPdfException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import reactor.core.Disposable;
+import reactor.core.publisher.Flux;
 
 @RestController
 @RequestMapping("/api/documents")
 class DocumentController {
 
     private static final int MAX_FILENAME_LENGTH = 200;
+    // Browsers reconnect after this; long enough to be cheap, short enough that dead
+    // connections don't pile up
+    private static final Duration EVENTS_TIMEOUT = Duration.ofMinutes(30);
+    // A comment line now and then stops proxies from closing a quiet connection
+    private static final Duration KEEP_ALIVE = Duration.ofSeconds(25);
 
     private final IngestionService ingestion;
     private final DocumentStore store;
+    private final DocumentService documents;
+    private final DocumentEvents events;
 
-    DocumentController(IngestionService ingestion, DocumentStore store) {
+    DocumentController(IngestionService ingestion, DocumentStore store, DocumentService documents,
+            DocumentEvents events) {
         this.ingestion = ingestion;
         this.store = store;
+        this.documents = documents;
+        this.events = events;
     }
 
-    /** Uploads one PDF (form field {@code file}) and makes it searchable. */
+    /**
+     * Uploads one PDF (form field {@code file}). Obviously unusable files are refused at once
+     * (422); otherwise the file is stored and queued, and the reply (202) is the document with
+     * status {@code QUEUED}. Follow its progress with {@link #events()}.
+     */
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @ResponseStatus(HttpStatus.CREATED)
+    @ResponseStatus(HttpStatus.ACCEPTED)
     DocumentSummary upload(@RequestPart("file") MultipartFile file) throws IOException {
         if (file.isEmpty()) {
             throw new RejectedPdfException("The file is empty.");
         }
-        return ingestion.ingest(displayName(file.getOriginalFilename()), file.getBytes());
+        return ingestion.submit(displayName(file.getOriginalFilename()), file.getBytes());
     }
 
     @GetMapping
     List<DocumentSummary> list() {
         return store.list();
+    }
+
+    @GetMapping("/{id}")
+    ResponseEntity<DocumentSummary> get(@PathVariable UUID id) {
+        return ResponseEntity.of(store.find(id));
+    }
+
+    @DeleteMapping("/{id}")
+    ResponseEntity<Void> delete(@PathVariable UUID id) {
+        return documents.delete(id) ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
+    }
+
+    /**
+     * Server-Sent Events: a {@code ready} event once the stream is live, then a
+     * {@code document} event (same JSON as the list) whenever a document changes. Clients
+     * should load the list after {@code ready} (so no change is missed) and keep the newest
+     * {@code updatedAt} per document. The stream ends after 30 minutes; reconnect then.
+     */
+    @GetMapping(path = "/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    SseEmitter events() {
+        SseEmitter emitter = new SseEmitter(EVENTS_TIMEOUT.toMillis());
+        // One merged stream, so sends never overlap (an emitter must not be written to concurrently)
+        Disposable subscription = Flux.merge(
+                        events.updates().map(d -> SseEmitter.event().name("document").data(d)),
+                        Flux.interval(KEEP_ALIVE).map(i -> SseEmitter.event().comment("keep-alive")),
+                        Flux.just(SseEmitter.event().name("ready").data("{}")))
+                .subscribe(event -> {
+                    try {
+                        emitter.send(event);
+                    } catch (IOException | IllegalStateException e) {
+                        emitter.completeWithError(e); // the browser went away
+                    }
+                });
+        emitter.onCompletion(subscription::dispose);
+        emitter.onTimeout(() -> {
+            subscription.dispose();
+            emitter.complete();
+        });
+        emitter.onError(error -> subscription.dispose());
+        return emitter;
     }
 
     /** Keeps only the file's own name (browsers may send a path) and trims it to a sane length. */

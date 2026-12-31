@@ -1,47 +1,46 @@
+<app-busy-overlay [active]="store.busy()" [label]="busyLabel()" />
+
 <h2>Documents</h2>
 
-<label class="upload button" [class.disabled]="store.uploading()">
+<label class="upload button" [class.disabled]="store.busy()">
   <input
     type="file"
     accept="application/pdf,.pdf"
-    [disabled]="!!store.uploading()"
-    (change)="onFileChosen($event)"
+    multiple
+    [disabled]="store.busy()"
+    (change)="onFilesChosen($event)"
   />
-  {{ store.uploading() ? 'Uploading…' : 'Upload a PDF' }}
+  Upload PDFs
 </label>
 
-<div aria-live="polite">
-  @if (store.uploading(); as name) {
-    <p class="status">Reading and indexing <strong>{{ name }}</strong>. Large PDFs take a while.</p>
-  }
-  @if (store.uploadError(); as error) {
-    <p class="error" role="alert">{{ error }}</p>
-  }
-</div>
-
-@if (store.documentsError(); as error) {
+@if (store.uploadError(); as error) {
+  <p class="error" role="alert">{{ error }}</p>
+}
+@if (store.loadError(); as error) {
   <p class="error" role="alert">{{ error }}</p>
 }
 
 @if (store.hasDocuments()) {
   <p class="hint">
-    {{ store.selectedIds().size ? 'Searching the ticked documents.' : 'Searching all documents. Tick some to narrow it down.' }}
+    {{
+      store.selectedIds().size
+        ? 'Searching the ticked documents.'
+        : 'Searching all ready documents. Tick some to narrow it down.'
+    }}
   </p>
   <ul>
     @for (doc of store.documents(); track doc.id) {
       <li>
-        <label>
-          <input
-            type="checkbox"
-            [checked]="store.selectedIds().has(doc.id)"
-            (change)="store.toggleSelected(doc.id)"
-          />
-          <span class="name">{{ doc.filename }}</span>
-          <span class="meta">{{ doc.pageCount }} {{ doc.pageCount === 1 ? 'page' : 'pages' }}</span>
-        </label>
+        <app-document-item
+          [document]="doc"
+          [selected]="store.selectedIds().has(doc.id)"
+          [disabled]="store.busy()"
+          (toggled)="store.toggleSelected(doc.id)"
+          (removed)="remove(doc)"
+        />
       </li>
     }
   </ul>
-} @else if (!store.uploading()) {
-  <p class="hint">No documents yet.</p>
+} @else {
+  <p class="hint">No documents yet. Uploads are processed in the background; you can keep working.</p>
 }
