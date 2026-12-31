@@ -1,0 +1,11 @@
+# Netlify: set the site's base directory to "frontend" and the variables below in
+# Site settings > Environment variables. Headers come from public/_headers, the redirect
+# for client-side routing from public/_redirects.
+#   DOCASSIST_KEYCLOAK_URL   e.g. https://login.example.com
+#   DOCASSIST_API_URL        e.g. https://api.example.com
+[build]
+  command = "npm run build:hosted"
+  publish = "dist/ai-document-assistant/browser"
+
+[build.environment]
+  NODE_VERSION = "24"

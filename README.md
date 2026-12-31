@@ -95,7 +95,7 @@ The frontend is organised by role: `core/` (API clients, login, theme, HTTP help
 
 ## Deploying
 
-[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) is the guide: Cloudflare Pages for the frontend, a container on a server for the backend (CI publishes `ghcr.io/arfath-abbas/ai-document-assistant-backend` for x64 and arm64 after every green push to `main`), Postgres with pgvector, Keycloak and Oracle Object Storage as the supporting services. It also lists what has been tested (the image, the frontend with its security headers, the API on a different address from the app) and what couldn't be without a real server.
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) is the guide: Netlify, Vercel or Cloudflare Pages for the frontend (config for each is in `frontend/`; deployed before the backend exists, it shows an "offline" notice instead of a blank page), a container on a server for the backend (CI publishes `ghcr.io/arfath-abbas/ai-document-assistant-backend` for x64 and arm64 after every green push to `main`), Postgres with pgvector, Keycloak and Oracle Object Storage as the supporting services. It also lists what has been tested (the image, the frontend with its security headers, the API on a different address from the app) and what couldn't be without a real server.
 
 ## Prerequisites
 - JDK 25

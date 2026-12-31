@@ -1,0 +1,2 @@
+# Netlify and Cloudflare Pages: every path that isn't a file is the app (client-side routing)
+/*    /index.html   200

@@ -31,7 +31,7 @@ flowchart LR
 
 | Piece | Where | Notes |
 |---|---|---|
-| Angular app | Cloudflare Pages (free) | Static files from `frontend/dist`. |
+| Angular app | Netlify, Vercel or Cloudflare Pages (all free) | Static files from `frontend/dist`. Config for each is in the repo (section 6). |
 | Backend | Container on the server | Image `ghcr.io/arfath-abbas/ai-document-assistant-backend` (amd64 and arm64), built and pushed by CI on every green push to `main`. |
 | Postgres 18 + pgvector 1.0 | The server (shared) | A database and user of its own. |
 | Keycloak | The server (shared) | The `docassist` realm, from `keycloak/docassist-realm.json`. |
@@ -82,23 +82,25 @@ Memory: with `-Xmx512m` the app measured about 450 MB idle and 676 MB at peak on
 
 ## 6. The frontend
 
-The same build works everywhere; `app-config.json` says where Keycloak and the API are:
+The same build works on every host; `app-config.json` says where Keycloak and the API are. `npm run build:hosted` builds and then writes that file from environment variables (`frontend/scripts/write-app-config.mjs`):
 
-```sh
-cd frontend
-npm ci
-npm run build
-cat > dist/ai-document-assistant/browser/app-config.json <<'EOF'
-{
-  "keycloak": { "url": "https://login.example.com", "realm": "docassist", "clientId": "docassist-web" },
-  "apiUrl": "https://api.example.com"
-}
-EOF
-npx wrangler pages deploy dist/ai-document-assistant/browser --project-name docassist
-```
+| Variable | Value |
+|---|---|
+| `DOCASSIST_KEYCLOAK_URL` | Keycloak's address, e.g. `https://login.example.com` (https, no path) |
+| `DOCASSIST_API_URL` | The API's address, e.g. `https://api.example.com`; leave out only if the API is on the app's own address |
+| `DOCASSIST_KEYCLOAK_REALM`, `DOCASSIST_KEYCLOAK_CLIENT_ID` | Only if they differ from `docassist` and `docassist-web` |
 
-(`apiUrl` is left out when the API is on the same address as the app.) `public/_headers` is picked up by Cloudflare Pages: security headers, a Content-Security-Policy and caching rules. The policy allows `https:` for connections and frames, because the API and Keycloak are on other addresses; tighten `connect-src` and `frame-src` to those two addresses once they're known.
+Without `DOCASSIST_KEYCLOAK_URL` the local settings stay, so the command also works on a laptop. Set the variables in the host's settings, never in a file.
 
+**Netlify** (the closest fit): new site from the GitHub repo, base directory `frontend`; `netlify.toml` sets the build command and folder. `public/_headers` (security headers, caching) and `public/_redirects` (every path serves the app, for client-side routing) are used as they are.
+
+**Vercel**: import the repo, set the root directory to `frontend`; `vercel.json` has the build command, the output folder, the same headers (Vercel doesn't read `_headers`) and the rewrite for client-side routing. A test keeps its headers equal to `_headers`.
+
+**Cloudflare Pages**: build command `npm run build:hosted`, output `dist/ai-document-assistant/browser`, root `frontend`. It reads `_headers` and routes unknown paths to the app by itself. Or from a terminal: `npm run build:hosted` with the variables set, then `npx wrangler pages deploy dist/ai-document-assistant/browser --project-name docassist`.
+
+The Content-Security-Policy allows `https:` for connections and frames, because the API and Keycloak are on other addresses; tighten `connect-src` and `frame-src` to those two addresses (in `_headers` and `vercel.json`) once they're known.
+
+**Until the server exists** the frontend can be deployed on its own. Visitors then see "The demo is offline right now" with a retry button and a link to the repository, instead of a blank page: at start-up the app checks that Keycloak answers (6 s limit) and shows that notice if not. Once the backend is up, the same site works with no new deployment, as long as `DOCASSIST_KEYCLOAK_URL` and `DOCASSIST_API_URL` already name the final addresses (and Keycloak lists the site as an allowed redirect, section 4).
 ## 7. After the first deployment
 
 - Sign up, add the sample PDF, ask a question, open a source: the whole path, on the real server.
@@ -111,10 +113,12 @@ npx wrangler pages deploy dist/ai-document-assistant/browser --project-name doca
 Tested:
 
 - The image: built for amd64, run as a non-root user against the real Postgres, storage and Keycloak containers, started in 17 s, and reported healthy by its own health check. Built for arm64 too (it only copies the jar, so the architecture is that of the base image), but an arm64 container hasn't been run.
+- The frontend with its start-up check: with Keycloak unreachable the offline notice shows (and "Try again" brings the app back once it answers); an end-to-end test covers it.
+- The settings writer for the hosts (`write-app-config.mjs`): unset, set and invalid values. The `netlify.toml`, `vercel.json` and `_redirects` files are consistency-tested against `_headers`, but no host has read them yet.
 - The frontend build with the headers in `_headers` applied: sign-in, sample, streamed answer, cited page with the passage marked and the PDF viewer, with no browser errors.
 - The frontend and API on different addresses (`apiUrl`): the same journey, including the login token, the streamed answer and the file download across origins (CORS).
 - The embedding model's arm64 libraries: CI runs the backend tests on an arm64 runner.
 
 Not tested, because it needs the real accounts and server:
 
-- The compose file and Caddyfile, Oracle Object Storage, the Keycloak hostname setup, GHCR publishing (the CI job runs on the first push after this change), Cloudflare Pages.
+- The compose file and Caddyfile, Oracle Object Storage, the Keycloak hostname setup, GHCR publishing (the CI job runs on the first push after this change), and any of the three static hosts.
