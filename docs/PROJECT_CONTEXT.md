@@ -11,7 +11,20 @@ Update this file after every decision.
 - The owner keeps the Gemini key out of files; on the work laptop it's set per PowerShell window (`$env:GEMINI_API_KEY`) or as a user environment variable. Running the backend locally also needs `JAVA_TOOL_OPTIONS` with the Zscaler truststore (see Local environment).
 - **Milestone 2 (streaming + basic chat screen): done.** Committed by the owner (`37a904f`), plus the frontend folder restructure (`7833ecc`); CI passed (x64, arm64, frontend).
 - **Milestone 3 (background processing, progress, original files in S3 storage): built and verified locally** on 31 Dec 2026: 73 backend tests and 41 Angular tests pass; production build OK (initial 70 kB gzipped, chat page lazy 29 kB). Live: IRS Publication 15 upload replied in 0.5 s (was 14.2 s), progress arrived live through the dev server, READY after ~15 s; killing the backend mid-embedding and restarting it resumed the job (READY 65 s after restart, attempt 2). **The owner hasn't tried it in a browser yet.** Not committed yet.
-- Next: owner tries it; then milestone 4 (Keycloak login, GitHub login, per-user isolation with row-level security).
+- Milestone 3 committed by the owner (`3065a62`).
+- **Milestone 4 (login, GitHub sign-in, per-user isolation with row-level security): built and verified locally** on 31 Dec 2026: 88 backend tests (incl. a real Keycloak container) and 49 Angular tests pass; production build OK (initial 79 kB gzipped). Live: two users created in the local realm, signed in with a scripted authorization-code + PKCE flow (code without the verifier refused), Alice uploaded and got a cited answer; Bob got an empty list, 404 on her document (view and delete) and "not found" when asking about it. GitHub sign-in script tested with dummy credentials (login page showed the GitHub button), then removed again; **real GitHub sign-in needs the owner's own GitHub OAuth app.** **The owner hasn't tried it in a browser yet.** Not committed yet.
+- Next: owner tries it; then milestone 5 (retrieval quality: golden set, evaluation, CI gate, hybrid search).
+
+## Built so far (milestone 4)
+
+- **Keycloak realm** `keycloak/docassist-realm.json` (the single source for login settings; dev scripts, compose and a test all load it). Sign-up on, no email check (no mail server), brute-force protection, password ≥ 10 characters and not the username/email, access tokens 5 min, SSO idle 30 min. Client `docassist-web`: public, standard flow only (no implicit, no direct password grants), **PKCE S256 required**, redirect/web origin `http://localhost:4201`, and an **audience mapper** adding `docassist-api` to access tokens. Hosted URLs get added in milestone 9.
+- `dev-up.ps1` mounts `keycloak/` into the container and starts `start-dev --import-realm`; a pre-milestone-4 container without the mount is replaced automatically (its data volume is kept). Keycloak skips the file once the realm exists; README explains starting over.
+- `scripts/keycloak-github.ps1`: adds/updates/removes the GitHub identity provider through the Keycloak admin API, with `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` from the environment (never in a file). Needs a GitHub OAuth app with callback `http://localhost:8180/realms/docassist/broker/github/endpoint`. (In this agent's shell, running PowerShell scripts that call Keycloak directly sometimes hung; running them as a background job worked. Normal terminals are fine.)
+- **Backend**: `spring-boot-starter-security-oauth2-resource-server`. All `/api/**` need a token; `/actuator/health` and `/info` are public. Stateless, CSRF off (bearer tokens, no cookies), CORS for `docassist.security.allowed-origins` (`DOCASSIST_ALLOWED_ORIGINS`, default `http://localhost:4201`) on `/api/**`. JWT settings: `issuer-uri` (`KEYCLOAK_ISSUER`) **and** `jwk-set-uri` (`KEYCLOAK_JWKS`); with only `issuer-uri` Spring fetches Keycloak's discovery document at startup, so the app (and tests) wouldn't start without Keycloak. `audiences: docassist-api`. User id = token `sub` (`CurrentUser`).
+- **Isolation layer 1**: every request-side query takes the owner (`DocumentStore` methods with `ownerId`, `PassageSearch` filters `p.owner_id`); another user's document behaves as missing (404). The events stream only forwards the user's own documents. The owner id is never sent to the browser (`@JsonIgnore`). Storage keys are `users/<user id>/documents/<doc id>.pdf` (ids that aren't plain UUID-like strings are hashed, so a crafted token can't make a path).
+- **Isolation layer 2, row-level security** (Flyway `V3`): `documents.owner_id` and a copy on `passages` (older documents became owner `before-login`, visible to nobody). Role `docassist_app` (NOLOGIN, granted to the migration user) with only what requests need: SELECT/INSERT/DELETE on documents, SELECT on passages, INSERT on ingestion_jobs. RLS enabled (not forced) with policies `owner_id = current_setting('app.user_id')`. `RowLevelSecurityDataSource` (wraps the pool via a BeanPostProcessor) runs one `set_config('role', …), set_config('app.user_id', …)` on every connection checkout: the user's id and `docassist_app` on a request thread, `none` (the owner, unrestricted) for workers/migrations. **On the shared server, `CREATE ROLE` needs CREATEROLE: an admin may have to create `docassist_app` once.**
+- **Tests**: `TestJwts` makes Keycloak-shaped tokens with its own RSA key and serves the public key set from a tiny local HTTP server; `TestLogin` points `jwk-set-uri`/`issuer-uri` at it (imported next to `TestcontainersConfiguration`). `@IntegrationTestConfig` logs MockMvc requests in by default (`MockMvcBuilderCustomizer`). `LoginIntegrationTest`: 401 without/with bad tokens (expired, other issuer, wrong audience, other key, garbage), health public, CORS only for the frontend origin. `UserIsolationIntegrationTest`: list/get/delete/ask/stream across users, owner id not in JSON, unfiltered `SELECT count(*)` as Bob sees 0 rows, forged insert refused by RLS, UPDATE not permitted, per-user storage folder. `KeycloakLoginIntegrationTest`: real Keycloak 26.8.4 from the realm file; checks the client is public/PKCE/no password grant/no implicit, sign-up and brute-force protection on; then (password grant switched on for a moment via the admin API) the app accepts the real token and `sub` matches the user id. `RealServerIntegrationTest` also checks another user's events stream gets nothing.
+- **Frontend**: `keycloak-angular` 22 + `keycloak-js` 26. `public/app-config.json` (Keycloak url/realm/client; read before bootstrap by `core/config/app-config.ts`, so one build works for every deployment), `public/silent-check-sso.html`. `core/auth/auth.ts` (`provideAuth`: check-sso, PKCE S256, session iframe off, auto token refresh, 30-minute inactivity sign-out; Bearer token only on `/api` URLs), `core/auth/auth-guard.ts` (`signedInGuard` → `/welcome`, `signedOutGuard` → `/`), `core/http/session-expired-interceptor.ts` (401 from `/api` → sign in again). New `features/welcome/welcome-page` (what the app does, Sign in / Create an account, note about the Gemini free tier). Header shows the signed-in name and Sign out.
 
 ## Built so far (milestone 3)
 
@@ -43,7 +56,9 @@ Update this file after every decision.
       api/models.ts           JSON shapes
       api/answers/            answers-api (+spec): streamed answers
       api/documents/          documents-api (+spec): list, upload, delete, live events
-      http/                   problem (error messages) (+spec)
+      auth/                   auth (provideAuth), auth-guard (+spec)
+      config/                 app-config (+spec): reads /app-config.json
+      http/                   problem, session-expired-interceptor (+specs)
       http/sse/               sse-parser (+spec), sse-stream (readSse over HttpClient)
     shared/
       busy-overlay/           spinner + backdrop for quick actions
@@ -55,6 +70,8 @@ Update this file after every decision.
         document-item/        one document: status, progress, remove (+spec)
         state/                chat-store, documents-store (signals) (+specs)
         rendering/            answer-html: Markdown + citation links (+spec)
+      welcome/
+        welcome-page/         for visitors: what it is, Sign in / Create an account (+spec)
   ```
 - Measured: Gemini 3.5 Flash-Lite takes ~1.5–6 s to the first piece (it "thinks" first), then a short answer arrives within ~0.3 s. Setting the thinking level to MINIMAL or LOW made no consistent difference over 3 tries each, so left at the default.
 
@@ -201,7 +218,8 @@ Stretch goals: OCR for scanned PDFs, follow-up questions that use earlier turns 
 ## Needs agreeing with the invoice-financing workspace (shared server owner)
 
 - The shared Postgres must use an image with **pgvector 1.0** (e.g. `pgvector/pgvector:pg18`), one database per project.
-- One shared **Keycloak** with a realm per project.
+- This project's migration creates the role `docassist_app` (needs CREATEROLE, or an admin creates it once) and uses row-level security.
+- One shared **Keycloak** with a realm per project; this project's realm is `keycloak/docassist-realm.json` (hosted redirect URIs to add).
 - The 20 GB Oracle Object Storage is shared (invoice-financing also stores files): agree a split.
 
 ## Open decisions (left for later design steps)

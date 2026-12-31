@@ -13,6 +13,17 @@ spring:
     multipart:
       max-file-size: 20MB
       max-request-size: 21MB
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Keycloak realm from dev-up.ps1 / docker-compose.yml. Tokens must name it as issuer.
+          issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/docassist}
+          # Its signing keys, fetched on first use (so the app also starts while Keycloak is
+          # still booting) and cached
+          jwk-set-uri: ${KEYCLOAK_JWKS:http://localhost:8180/realms/docassist/protocol/openid-connect/certs}
+          # Tokens must be meant for this API (added by the realm's audience mapper)
+          audiences: docassist-api
   mvc:
     problemdetails:
       enabled: true
@@ -90,3 +101,7 @@ docassist:
       path-style: true
   chat:
     top-k: 6
+  security:
+    # Only needed when the frontend is served from another address than the API (hosted);
+    # the Angular dev server proxies /api, so locally the browser never asks across origins.
+    allowed-origins: ${DOCASSIST_ALLOWED_ORIGINS:http://localhost:4201}

@@ -6,6 +6,7 @@ import io.github.arfathabbas.docassist.documents.DocumentEvents;
 import io.github.arfathabbas.docassist.documents.DocumentStore;
 import io.github.arfathabbas.docassist.documents.DocumentSummary;
 import io.github.arfathabbas.docassist.storage.FileStorage;
+import io.github.arfathabbas.docassist.storage.StorageKeys;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -43,17 +44,18 @@ public class IngestionService {
     /**
      * @throws RejectedPdfException if the file is clearly unusable (checked before anything is stored)
      */
-    public DocumentSummary submit(String filename, byte[] pdf) {
+    public DocumentSummary submit(String ownerId, String filename, byte[] pdf) {
         int pages = extractor.inspect(pdf);
         UUID id = UUID.randomUUID();
-        String key = "documents/" + id + ".pdf";
+        // Grouped by user, so one user's files can be listed or removed together
+        String key = "users/" + StorageKeys.userFolder(ownerId) + "/documents/" + id + ".pdf";
         // File first: if storing it fails nothing is recorded; if the database step fails
         // afterwards, the file is removed again.
         storage.put(key, pdf, "application/pdf");
         DocumentSummary document;
         try {
             document = transaction.execute(status -> {
-                DocumentSummary created = documents.createQueued(id, filename, pdf.length, pages, key);
+                DocumentSummary created = documents.createQueued(ownerId, id, filename, pdf.length, pages, key);
                 queue.enqueue(id);
                 return created;
             });

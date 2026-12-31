@@ -64,3 +64,12 @@ function Wait-ContainerReady {
     }
     throw "${Name} was not ready after $TimeoutSeconds seconds. Check: podman logs $Name"
 }
+
+function Test-ContainerMount {
+    param([string] $Name, [string] $Destination)
+    $ErrorActionPreference = 'Continue'
+    $json = & $script:Podman container inspect --format '{{json .Mounts}}' $Name 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $json) { return $false }
+    $mounts = ($json -join '') | ConvertFrom-Json
+    return [bool]($mounts | Where-Object { $_.Destination -eq $Destination })
+}

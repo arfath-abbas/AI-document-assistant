@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import io.github.arfathabbas.docassist.ingestion.IngestionService;
 import io.github.arfathabbas.docassist.ingestion.RejectedPdfException;
+import io.github.arfathabbas.docassist.security.CurrentUser;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +24,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 
+/** The logged-in user's documents. Another user's document is treated as if it didn't exist (404). */
 @RestController
 @RequestMapping("/api/documents")
 class DocumentController {
@@ -58,36 +60,43 @@ class DocumentController {
         if (file.isEmpty()) {
             throw new RejectedPdfException("The file is empty.");
         }
-        return ingestion.submit(displayName(file.getOriginalFilename()), file.getBytes());
+        return ingestion.submit(CurrentUser.require(), displayName(file.getOriginalFilename()), file.getBytes());
     }
 
     @GetMapping
     List<DocumentSummary> list() {
-        return store.list();
+        return store.list(CurrentUser.require());
     }
 
     @GetMapping("/{id}")
     ResponseEntity<DocumentSummary> get(@PathVariable UUID id) {
-        return ResponseEntity.of(store.find(id));
+        return ResponseEntity.of(store.find(CurrentUser.require(), id));
     }
 
     @DeleteMapping("/{id}")
     ResponseEntity<Void> delete(@PathVariable UUID id) {
-        return documents.delete(id) ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
+        return documents.delete(CurrentUser.require(), id)
+                ? ResponseEntity.noContent().build()
+                : ResponseEntity.notFound().build();
     }
 
     /**
      * Server-Sent Events: a {@code ready} event once the stream is live, then a
-     * {@code document} event (same JSON as the list) whenever a document changes. Clients
-     * should load the list after {@code ready} (so no change is missed) and keep the newest
-     * {@code updatedAt} per document. The stream ends after 30 minutes; reconnect then.
+     * {@code document} event (same JSON as the list) whenever one of the user's documents
+     * changes. Clients should load the list after {@code ready} (so no change is missed) and
+     * keep the newest {@code updatedAt} per document. The stream ends after 30 minutes;
+     * reconnect then.
      */
     @GetMapping(path = "/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     SseEmitter events() {
+        // Read now, on the request thread: the events arrive later on other threads
+        String user = CurrentUser.require();
         SseEmitter emitter = new SseEmitter(EVENTS_TIMEOUT.toMillis());
         // One merged stream, so sends never overlap (an emitter must not be written to concurrently)
         Disposable subscription = Flux.merge(
-                        events.updates().map(d -> SseEmitter.event().name("document").data(d)),
+                        events.updates()
+                                .filter(d -> user.equals(d.ownerId()))
+                                .map(d -> SseEmitter.event().name("document").data(d)),
                         Flux.interval(KEEP_ALIVE).map(i -> SseEmitter.event().comment("keep-alive")),
                         Flux.just(SseEmitter.event().name("ready").data("{}")))
                 .subscribe(event -> {

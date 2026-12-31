@@ -4,15 +4,18 @@ Upload PDFs, ask questions in plain English, and get answers that stream in word
 
 Built with Angular, Spring Boot, Spring AI, Postgres + pgvector and Keycloak, on free tiers only.
 
-> **Status:** milestone 3. A basic Angular screen lets you upload PDFs (processed in the background, with live progress), ask questions and watch the answer stream in; clicking a citation opens the passage it came from. Login, the final visual design and the rest follow. Planned design and decisions: [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md).
+> **Status:** milestone 4. Sign in (or create an account, or use GitHub), upload PDFs (processed in the background, with live progress), ask questions and watch the answer stream in; clicking a citation opens the passage it came from. Every user only ever sees their own documents. The final visual design, quality measurements and hosting follow. Planned design and decisions: [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md).
 
 ## How it works so far
 
-1. **Upload** (`POST /api/documents`): the file is checked, stored in S3-compatible object storage, and queued. The reply comes at once; the browser follows the progress live (`GET /api/documents/events`, Server-Sent Events).
-2. **Process in the background**: worker threads take jobs from a queue table in Postgres (`SELECT … FOR UPDATE SKIP LOCKED`, so two workers never take the same job). A job held by a worker that crashed is taken over once its lease runs out; temporary errors are retried with a growing wait. Apache PDFBox reads the text page by page; it's split into passages of about 250 words that never cross a page break, so each passage has one exact page number.
-3. **Embed**: each passage is turned into 384 numbers by the open-source [bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) model, run inside the Java app with ONNX Runtime (no API calls, no quota). Stored in Postgres with pgvector.
-4. **Ask** (`POST /api/questions/stream`): the question is embedded the same way, and pgvector finds the 6 closest passages. Gemini gets them numbered and must cite them like `[2]`. The answer streams to the browser as Server-Sent Events while it's written. Citation numbers that weren't one of the passages are removed before they're shown, even mid-stream, and the app says "not found" instead of guessing.
-5. **Read**: the Angular app renders the answer as Markdown (raw HTML from the model is shown as text, so a document can't inject markup), with each `[n]` as a link to its source passage and page.
+1. **Sign in**: Keycloak (self-hosted) handles accounts, passwords and "Sign in with GitHub". The Angular app uses the authorization code flow with PKCE: the browser goes to Keycloak's page, comes back with a one-time code, and only that tab can turn it into tokens. Every API call carries the access token; Spring Security checks its signature, issuer, expiry and that it was issued for this API.
+2. **Upload** (`POST /api/documents`): the file is checked, stored in S3-compatible object storage under the user's folder, and queued. The reply comes at once; the browser follows the progress live (`GET /api/documents/events`, Server-Sent Events).
+3. **Process in the background**: worker threads take jobs from a queue table in Postgres (`SELECT … FOR UPDATE SKIP LOCKED`, so two workers never take the same job). A job held by a worker that crashed is taken over once its lease runs out; temporary errors are retried with a growing wait. Apache PDFBox reads the text page by page; it's split into passages of about 250 words that never cross a page break, so each passage has one exact page number.
+4. **Embed**: each passage is turned into 384 numbers by the open-source [bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) model, run inside the Java app with ONNX Runtime (no API calls, no quota). Stored in Postgres with pgvector.
+5. **Ask** (`POST /api/questions/stream`): the question is embedded the same way, and pgvector finds the 6 closest passages among the user's own documents. Gemini gets them numbered and must cite them like `[2]`. The answer streams to the browser as Server-Sent Events while it's written. Citation numbers that weren't one of the passages are removed before they're shown, even mid-stream, and the app says "not found" instead of guessing.
+6. **Read**: the Angular app renders the answer as Markdown (raw HTML from the model is shown as text, so a document can't inject markup), with each `[n]` as a link to its source passage and page.
+
+**Keeping users apart, twice over.** Every query filters by the signed-in user. On top of that, each request's database connection switches to a restricted Postgres role with **row-level security**, so the database itself hides other users' rows, even from a query that forgot its filter. Tests check both layers.
 
 ## Measured so far
 
@@ -28,10 +31,11 @@ Laptop: AMD Ryzen AI 9 HX PRO 375, JDK 25. Re-measured on the server later.
 
 | Folder | What it is |
 |---|---|
-| `backend` | Spring Boot app (Java 25, Maven): upload, ingestion, search, chat API |
+| `backend` | Spring Boot app (Java 25, Maven): login checks, upload, ingestion, search, chat API |
 | `frontend` | Angular app |
+| `keycloak` | The `docassist` realm (login settings), loaded by Keycloak on first start |
 | `docker-compose.yml` | Postgres with pgvector, SeaweedFS (S3-compatible file storage) and Keycloak for local development |
-| `scripts` | `dev-up.ps1` / `dev-down.ps1`: the same services with plain Podman on Windows (no compose tool needed) |
+| `scripts` | `dev-up.ps1` / `dev-down.ps1`: the same services with plain Podman on Windows (no compose tool needed); `keycloak-github.ps1`: adds GitHub sign-in |
 | `docs` | Project notes and decisions |
 
 ## Prerequisites
@@ -54,7 +58,7 @@ Laptop: AMD Ryzen AI 9 HX PRO 375, JDK 25. Re-measured on the server later.
    |---|---|---|
    | Postgres + pgvector | `localhost:5433`, database `docassist` | `docassist` / `docassist` |
    | SeaweedFS S3 API | `http://localhost:8333` | `docassist` / `docassist-secret` |
-   | Keycloak | `http://localhost:8180` | `admin` / `admin` |
+   | Keycloak | `http://localhost:8180` (admin console), realm `docassist` | `admin` / `admin` (console only) |
 
    The ports differ from the defaults so this project can run next to the trading-dashboard project. Override them with `POSTGRES_PORT`, `S3_PORT` and `KEYCLOAK_PORT`.
 2. Get a free Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey) and put it in an environment variable (never in a file in the repo):
@@ -72,15 +76,14 @@ Laptop: AMD Ryzen AI 9 HX PRO 375, JDK 25. Re-measured on the server later.
    npm install
    npm start                                    # http://localhost:4201
    ```
-   Open http://localhost:4201. The dev server forwards `/api` to the backend, so the browser talks to one address. (Port 4201, not Angular's usual 4200, so the trading-dashboard app can run at the same time.)
+   Open http://localhost:4201 and choose **Create an account** (any made-up email works locally; nothing is sent). The dev server forwards `/api` to the backend, so the browser talks to one address. (Port 4201, not Angular's usual 4200, so the trading-dashboard app can run at the same time.)
+5. Optional, **Sign in with GitHub**: create a GitHub OAuth app (GitHub → Settings → Developer settings → OAuth Apps) with homepage `http://localhost:4201` and callback `http://localhost:8180/realms/docassist/broker/github/endpoint`, then:
+   ```powershell
+   $env:GITHUB_CLIENT_ID = '...'; $env:GITHUB_CLIENT_SECRET = '...'
+   .\scripts\keycloak-github.ps1                # -Remove to take it off again
+   ```
 
-The API can also be used directly (in Windows PowerShell, type `curl.exe`, since `curl` there is a different command):
-
-```sh
-curl -F "file=@some.pdf" http://localhost:8090/api/documents
-curl -H "Content-Type: application/json" -d '{"question":"What are the payment terms?"}' http://localhost:8090/api/questions
-curl -N -H "Content-Type: application/json" -d '{"question":"What are the payment terms?"}' http://localhost:8090/api/questions/stream
-```
+Keycloak reads `keycloak/docassist-realm.json` only when the realm doesn't exist yet. To start over with a changed file (this deletes the local accounts): `podman rm -f da-keycloak; podman volume rm da-keycloak-data; .\scripts\dev-up.ps1`.
 
 ## Tests
 
@@ -89,6 +92,6 @@ cd backend && ./mvnw verify          # unit + Testcontainers tests (needs Podman
 cd frontend && npm test -- --watch=false
 ```
 
-Backend tests use real Postgres + pgvector and SeaweedFS containers and the real embedding model; only Gemini is replaced by a scripted stand-in, so tests need no API key. The queue tests run 8 workers claiming at once and check none get the same job; one test runs the real web server and worker to check that progress and answer pieces reach the client as they happen.
+Backend tests use real Postgres + pgvector, SeaweedFS and Keycloak containers and the real embedding model; only Gemini is replaced by a scripted stand-in, so tests need no API key. Most tests sign in with tokens made by the test itself (signed with a key it serves the way Keycloak does); one test starts the real Keycloak from the realm file and checks the app accepts the tokens it issues. Isolation tests check that one user can't list, open, delete, search or cite another's documents, and that the database hides other users' rows even from an unfiltered query. The queue tests run 8 workers claiming at once and check none get the same job; one test runs the real web server and worker to check that progress and answer pieces reach the client as they happen, and only the owner's progress.
 
 CI runs both on every push and pull request (`.github/workflows/ci.yml`), with the backend tested on both x64 and arm64.

@@ -25,23 +25,25 @@ public class PassageSearch {
     }
 
     /**
-     * @param documentIds only search these documents; empty means all
+     * @param ownerId     only this user's documents
+     * @param documentIds only search these documents; empty means all of the user's
      * @param limit       at most this many passages, best first
      */
-    public List<RetrievedPassage> search(String question, Collection<UUID> documentIds, int limit) {
+    public List<RetrievedPassage> search(String ownerId, String question, Collection<UUID> documentIds, int limit) {
         String query = Vectors.toLiteral(embedder.embedQuery(question));
         boolean filter = !documentIds.isEmpty();
         String sql = """
                 SELECT p.id, p.document_id, d.filename, p.page, p.content,
                        1 - (p.embedding <=> CAST(:query AS vector)) AS similarity
                 FROM passages p JOIN documents d ON d.id = p.document_id
-                WHERE d.status = 'READY'
+                WHERE p.owner_id = :ownerId AND d.status = 'READY'
                 """ + (filter ? "AND p.document_id IN (:documentIds)\n" : "") + """
                 ORDER BY p.embedding <=> CAST(:query AS vector)
                 LIMIT :limit
                 """;
         JdbcClient.StatementSpec statement = jdbc.sql(sql)
                 .param("query", query)
+                .param("ownerId", ownerId)
                 .param("limit", limit);
         if (filter) {
             statement = statement.param("documentIds", List.copyOf(documentIds));

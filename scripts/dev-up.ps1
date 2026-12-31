@@ -27,6 +27,11 @@ $keycloakReady = 'exec 3<>/dev/tcp/127.0.0.1/9000 && ' +
     'grep -q UP <&3'
 # No double quotes in it: Windows PowerShell 5.1 doesn't escape them for native commands.
 
+# Keycloak creates the docassist realm from this file on first start (if the realm already
+# exists, the file is skipped; see README for starting over).
+$realmDir = (Resolve-Path (Join-Path $PSScriptRoot '..\keycloak')).Path
+$realmMount = '/opt/keycloak/data/import'
+
 $services = @(
     @{
         Name  = 'da-postgres'
@@ -63,13 +68,21 @@ $services = @(
             '-e', 'KC_BOOTSTRAP_ADMIN_PASSWORD=admin',
             '-e', 'KC_HEALTH_ENABLED=true',
             '-e', 'JAVA_OPTS_KC_HEAP=-Xmx512m',
+            '--mount', "type=bind,src=$realmDir,dst=$realmMount,ro=true",
             'quay.io/keycloak/keycloak:26.8.4',
-            'start-dev'
+            'start-dev', '--import-realm'
         )
     }
 )
 
 Start-PodmanMachine
+
+# A Keycloak container from before milestone 4 has no realm file mounted: replace it (its
+# data volume, with any users, is kept).
+if ((Get-ContainerState 'da-keycloak') -and -not (Test-ContainerMount 'da-keycloak' $realmMount)) {
+    Write-Host 'da-keycloak: recreating to mount the realm file'
+    Invoke-Podman @('rm', '-f', 'da-keycloak') | Out-Null
+}
 
 foreach ($svc in $services) {
     $state = Get-ContainerState $svc.Name
@@ -91,4 +104,4 @@ foreach ($svc in $services) {
 }
 
 Write-Host ''
-Write-Host "Ready. Postgres localhost:$postgresPort (docassist/docassist), S3 http://localhost:$s3Port (docassist/docassist-secret), Keycloak http://localhost:$keycloakPort (admin/admin)."
+Write-Host "Ready. Postgres localhost:$postgresPort (docassist/docassist), S3 http://localhost:$s3Port (docassist/docassist-secret), Keycloak http://localhost:$keycloakPort (admin console admin/admin; app realm 'docassist')."

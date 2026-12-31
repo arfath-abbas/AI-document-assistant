@@ -52,8 +52,8 @@ public class AnswerService {
         this.properties = properties;
     }
 
-    public Answer answer(String question, Collection<UUID> documentIds) {
-        List<RetrievedPassage> passages = search.search(question, documentIds, properties.topK());
+    public Answer answer(String ownerId, String question, Collection<UUID> documentIds) {
+        List<RetrievedPassage> passages = search.search(ownerId, question, documentIds, properties.topK());
         if (passages.isEmpty()) {
             return Answer.notFound(); // nothing uploaded (or no match): don't spend quota
         }
@@ -76,8 +76,8 @@ public class AnswerService {
      * subscriber cancels (e.g. the browser closes the connection). Errors become a
      * {@link AnswerEvent.Failed} event instead of breaking the stream.
      */
-    public Flux<AnswerEvent> stream(String question, Collection<UUID> documentIds) {
-        List<RetrievedPassage> passages = search.search(question, documentIds, properties.topK());
+    public Flux<AnswerEvent> stream(String ownerId, String question, Collection<UUID> documentIds) {
+        List<RetrievedPassage> passages = search.search(ownerId, question, documentIds, properties.topK());
         if (passages.isEmpty()) {
             return Flux.just(new AnswerEvent.Done(Answer.notFound()));
         }

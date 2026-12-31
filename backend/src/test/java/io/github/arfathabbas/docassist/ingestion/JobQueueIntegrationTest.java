@@ -27,6 +27,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 class JobQueueIntegrationTest {
 
     private static final Duration LEASE = Duration.ofMinutes(1);
+    private static final String OWNER = "queue-test-user";
 
     @Autowired
     private JobQueue queue;
@@ -44,7 +45,7 @@ class JobQueueIntegrationTest {
 
     private UUID queuedDocument() {
         UUID id = UUID.randomUUID();
-        documents.createQueued(id, "doc.pdf", 100, 1, "documents/" + id + ".pdf");
+        documents.createQueued(OWNER, id, "doc.pdf", 100, 1, "documents/" + id + ".pdf");
         queue.enqueue(id);
         return id;
     }
@@ -134,7 +135,7 @@ class JobQueueIntegrationTest {
     void deletingTheDocumentRemovesItsJob() {
         UUID document = queuedDocument();
 
-        documents.delete(document);
+        documents.delete(OWNER, document);
 
         assertThat(queue.claim(LEASE)).isEmpty();
     }

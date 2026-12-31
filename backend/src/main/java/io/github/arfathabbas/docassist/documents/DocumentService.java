@@ -22,13 +22,13 @@ public class DocumentService {
     }
 
     /**
-     * Deletes the document, its passages, any queued job and the original file. Works in any
-     * status: a worker processing it notices and stops.
+     * Deletes the user's document, its passages, any queued job and the original file. Works
+     * in any status: a worker processing it notices and stops.
      *
-     * @return false if there was no such document
+     * @return false if the user has no such document (another user's counts as none)
      */
-    public boolean delete(UUID id) {
-        Optional<Optional<String>> deleted = store.delete(id);
+    public boolean delete(String ownerId, UUID id) {
+        Optional<Optional<String>> deleted = store.delete(ownerId, id);
         if (deleted.isEmpty()) {
             return false;
         }

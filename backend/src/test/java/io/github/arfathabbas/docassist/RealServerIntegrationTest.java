@@ -46,12 +46,14 @@ import reactor.core.publisher.Flux;
         "spring.ai.model.chat=none",
         "docassist.ingestion.workers=1",
         "docassist.ingestion.poll-interval=200ms"})
-@ImportTestcontainers(TestcontainersConfiguration.class)
+@ImportTestcontainers({TestcontainersConfiguration.class, TestLogin.class})
 @Import({RealServerIntegrationTest.SlowModelConfig.class})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class RealServerIntegrationTest {
 
     private static final long GAP_MS = 300;
+    private static final String USER = "c0c0c0c0-0000-4000-8000-000000000003";
+    private static final String OTHER_USER = "d0d0d0d0-0000-4000-8000-000000000004";
 
     @LocalServerPort
     private int port;
@@ -102,13 +104,15 @@ class RealServerIntegrationTest {
     }
 
     @Test
-    void reportsUploadProgressLiveAndTheWorkerMakesTheDocumentSearchable() throws Exception {
+    void reportsUploadProgressLiveOnlyToTheOwner() throws Exception {
         List<String> events = new CopyOnWriteArrayList<>();
-        HttpResponse<InputStream> stream = client.send(
-                HttpRequest.newBuilder(url("/api/documents/events")).header("Accept", "text/event-stream").build(),
-                HttpResponse.BodyHandlers.ofInputStream());
+        List<String> othersEvents = new CopyOnWriteArrayList<>();
+        HttpResponse<InputStream> stream = openEvents(USER);
+        HttpResponse<InputStream> othersStream = openEvents(OTHER_USER);
         CompletableFuture<Void> reading = CompletableFuture.runAsync(() -> readLines(stream.body(), events));
-        await().atMost(Duration.ofSeconds(10)).until(() -> events.contains("event:ready"));
+        CompletableFuture<Void> othersReading = CompletableFuture.runAsync(() -> readLines(othersStream.body(), othersEvents));
+        await().atMost(Duration.ofSeconds(10)).until(() -> events.contains("event:ready")
+                && othersEvents.contains("event:ready"));
 
         HttpResponse<String> upload = upload(TestPdfs.withPages("Some text about parts.", "More about parts."));
         assertThat(upload.statusCode()).isEqualTo(202);
@@ -116,7 +120,11 @@ class RealServerIntegrationTest {
 
         await().atMost(Duration.ofSeconds(30)).until(() -> events.stream().anyMatch(l -> l.contains("\"READY\"")));
         reading.cancel(true);
+        othersReading.cancel(true);
         stream.body().close();
+        othersStream.body().close();
+
+        assertThat(othersEvents).as("another user's stream").noneMatch(l -> l.startsWith("event:document"));
 
         List<String> statuses = events.stream()
                 .filter(l -> l.startsWith("data:") && l.contains("\"status\""))
@@ -131,10 +139,11 @@ class RealServerIntegrationTest {
         HttpResponse<String> upload = upload(TestPdfs.withPages("Some text about parts."));
         String id = upload.body().replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
         await().atMost(Duration.ofSeconds(30)).until(() -> client.send(
-                HttpRequest.newBuilder(url("/api/documents/" + id)).build(),
+                HttpRequest.newBuilder(url("/api/documents/" + id)).header("Authorization", TestJwts.bearer(USER)).build(),
                 HttpResponse.BodyHandlers.ofString()).body().contains("\"READY\""));
 
         HttpRequest ask = HttpRequest.newBuilder(url("/api/questions/stream"))
+                .header("Authorization", TestJwts.bearer(USER))
                 .header("Content-Type", "application/json")
                 .header("Accept", "text/event-stream")
                 .POST(HttpRequest.BodyPublishers.ofString("{\"question\":\"What parts are there?\"}"))
@@ -157,6 +166,13 @@ class RealServerIntegrationTest {
         assertThat(spread).as("time between first and last token, ms: %s", tokenTimes).isGreaterThan(GAP_MS * 2);
     }
 
+    private HttpResponse<InputStream> openEvents(String user) throws Exception {
+        return client.send(HttpRequest.newBuilder(url("/api/documents/events"))
+                        .header("Accept", "text/event-stream")
+                        .header("Authorization", TestJwts.bearer(user)).build(),
+                HttpResponse.BodyHandlers.ofInputStream());
+    }
+
     private URI url(String path) {
         return URI.create("http://localhost:" + port + path);
     }
@@ -164,6 +180,7 @@ class RealServerIntegrationTest {
     private HttpResponse<String> upload(byte[] pdf) throws Exception {
         String boundary = "test-boundary";
         return client.send(HttpRequest.newBuilder(url("/api/documents"))
+                        .header("Authorization", TestJwts.bearer(USER))
                         .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                         .POST(HttpRequest.BodyPublishers.ofByteArray(multipart(boundary, pdf))).build(),
                 HttpResponse.BodyHandlers.ofString());

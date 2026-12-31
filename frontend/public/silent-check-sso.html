@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Checking sign-in</title>
+  </head>
+  <body>
+    <!-- Keycloak loads this in a hidden frame to check for an existing login without leaving the app -->
+    <script>
+      parent.postMessage(location.href, location.origin);
+    </script>
+  </body>
+</html>

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import io.github.arfathabbas.docassist.security.CurrentUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -41,7 +42,7 @@ class QuestionController {
     /** Answers a question in one reply. Used by scripts and quality measurements. */
     @PostMapping
     Answer ask(@Valid @RequestBody QuestionRequest request) {
-        return answers.answer(request.question().strip(), request.documentIdsOrAll());
+        return answers.answer(CurrentUser.require(), request.question().strip(), request.documentIdsOrAll());
     }
 
     /**
@@ -54,7 +55,7 @@ class QuestionController {
      */
     @PostMapping(path = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     Flux<ServerSentEvent<Object>> stream(@Valid @RequestBody QuestionRequest request) {
-        return answers.stream(request.question().strip(), request.documentIdsOrAll())
+        return answers.stream(CurrentUser.require(), request.question().strip(), request.documentIdsOrAll())
                 .map(event -> ServerSentEvent.builder(data(event)).event(event.name()).build());
     }
 
