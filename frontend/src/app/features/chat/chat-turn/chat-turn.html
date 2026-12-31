@@ -1,6 +1,8 @@
 <article [attr.aria-busy]="turn().status === 'streaming'">
-  <p class="question">{{ turn().question }}</p>
-
+  <div class="question">
+    <p class="eyebrow">You asked</p>
+    <p class="question-text">{{ turn().question }}</p>
+  </div>
   <div class="answer" [class.not-found]="turn().status === 'done' && !turn().found">
     @if (turn().text) {
       <!-- Rendered Markdown; links handled here (see answer-html.ts for how it's kept safe) -->
@@ -8,7 +10,6 @@
     } @else if (turn().status === 'streaming') {
       <p class="thinking">Searching your documents…</p>
     }
-
     @switch (turn().status) {
       @case ('error') {
         <p class="error" role="alert">{{ turn().error }}</p>
@@ -18,25 +19,26 @@
       }
     }
   </div>
-
   @if (turn().status === 'done' && turn().citations.length) {
     <section class="sources" aria-label="Sources">
-      <h3>Sources</h3>
-      @for (c of turn().citations; track c.number) {
-        <details
-          [id]="sourceId(c.number)"
-          [open]="activeCitation() === c.number"
-          [class.active]="activeCitation() === c.number"
-          (toggle)="onToggle(c.number, $event)"
-        >
-          <summary>
-            <span class="number">{{ c.number }}</span>
-            <span class="file">{{ c.filename }}</span>
-            <span class="page">page {{ c.page }}</span>
-          </summary>
-          <blockquote>{{ c.text }}</blockquote>
-        </details>
-      }
+      <p class="eyebrow">Sources</p>
+      <ul>
+        @for (c of turn().citations; track c.number) {
+          <li>
+            <button
+              type="button"
+              class="source"
+              [class.active]="activeNumber() === c.number"
+              [attr.aria-pressed]="activeNumber() === c.number"
+              (click)="sourceOpened.emit(c)"
+            >
+              <span class="cite-badge">{{ c.number }}</span>
+              <span class="file">{{ c.filename }}</span>
+              <span class="page-ref">p. {{ c.page }}</span>
+            </button>
+          </li>
+        }
+      </ul>
     </section>
   }
 </article>

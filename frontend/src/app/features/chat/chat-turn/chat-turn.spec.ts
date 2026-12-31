@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
+import { Citation } from '@core/api/models';
 import { Turn } from '../state/chat-store';
 import { ChatTurnView } from './chat-turn';
 
@@ -18,10 +19,14 @@ const DONE: Turn = {
 describe('ChatTurnView', () => {
   let fixture: ComponentFixture<ChatTurnView>;
   let element: HTMLElement;
+  let opened: Citation[];
 
-  async function render(turn: Turn) {
+  async function render(turn: Turn, activeNumber: number | null = null) {
     fixture = TestBed.createComponent(ChatTurnView);
     fixture.componentRef.setInput('turn', turn);
+    fixture.componentRef.setInput('activeNumber', activeNumber);
+    opened = [];
+    fixture.componentInstance.sourceOpened.subscribe((c) => opened.push(c));
     await fixture.whenStable();
     element = fixture.nativeElement as HTMLElement;
   }
@@ -30,24 +35,30 @@ describe('ChatTurnView', () => {
     await render(DONE);
 
     expect(element.querySelectorAll('.answer-text a.cite')).toHaveLength(2);
-    const summaries = [...element.querySelectorAll('summary')].map((s) =>
+    const sources = [...element.querySelectorAll('.sources button')].map((s) =>
       [...s.querySelectorAll('span')].map((span) => span.textContent?.trim()),
     );
-    expect(summaries).toEqual([
-      ['1', 'terms.pdf', 'page 2'],
-      ['2', 'terms.pdf', 'page 3'],
+    expect(sources).toEqual([
+      ['1', 'terms.pdf', 'p. 2'],
+      ['2', 'terms.pdf', 'p. 3'],
     ]);
   });
 
-  it('opens the matching source when a marker is clicked', async () => {
+  it('opens the matching source from a marker or the list', async () => {
     await render(DONE);
 
-    (element.querySelectorAll<HTMLElement>('a.cite')[1]).click();
-    await fixture.whenStable();
+    element.querySelectorAll<HTMLElement>('a.cite')[1].click();
+    element.querySelectorAll<HTMLButtonElement>('.sources button')[0].click();
 
-    const opened = element.querySelector<HTMLDetailsElement>('#source-7-2')!;
-    expect(opened.open).toBe(true);
-    expect(element.querySelector<HTMLDetailsElement>('#source-7-1')!.open).toBe(false);
+    expect(opened.map((c) => c.number)).toEqual([2, 1]);
+  });
+
+  it('marks the source that is open in the viewer', async () => {
+    await render(DONE, 2);
+
+    const buttons = element.querySelectorAll<HTMLButtonElement>('.sources button');
+    expect(buttons[0].getAttribute('aria-pressed')).toBe('false');
+    expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
   });
 
   it('shows progress while searching and no sources until done', async () => {
@@ -56,6 +67,14 @@ describe('ChatTurnView', () => {
     expect(element.textContent).toContain('Searching your documents');
     expect(element.querySelector('article')?.getAttribute('aria-busy')).toBe('true');
     expect(element.querySelector('.sources')).toBeNull();
+  });
+
+  it('ignores markers while the answer is still streaming', async () => {
+    await render({ ...DONE, status: 'streaming', citations: [] });
+
+    element.querySelector<HTMLElement>('a.cite')!.click();
+
+    expect(opened).toEqual([]);
   });
 
   it('shows errors', async () => {

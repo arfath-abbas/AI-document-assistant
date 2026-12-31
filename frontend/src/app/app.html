@@ -1,12 +1,15 @@
 <header class="top">
-  <h1>AI Document Assistant</h1>
+  <a class="brand" routerLink="/" aria-label="AI Document Assistant, home">
+    <h1>AI <span class="hl">Document</span> Assistant</h1>
+  </a>
   <p class="tagline">Answers from your PDFs, with the page they came from</p>
-  @if (userName(); as name) {
-    <div class="user">
-      <span>Signed in as <strong>{{ name }}</strong></span>
+  <div class="tools">
+    <app-theme-toggle />
+    @if (userName(); as name) {
+      <span class="user">Signed in as <strong>{{ name }}</strong></span>
       <button type="button" class="secondary" (click)="signOut()">Sign out</button>
-    </div>
-  }
+    }
+  </div>
 </header>
 <main class="content">
   <router-outlet />

@@ -4,7 +4,7 @@ Upload PDFs, ask questions in plain English, and get answers that stream in word
 
 Built with Angular, Spring Boot, Spring AI, Postgres + pgvector and Keycloak, on free tiers only.
 
-> **Status:** milestone 5. Sign in (or create an account, or use GitHub), upload PDFs (processed in the background, with live progress), ask questions and watch the answer stream in; clicking a citation opens the passage it came from. Every user only ever sees their own documents. Answer quality is measured on a fixed question set, and CI fails if search gets worse. The final visual design and hosting follow. Planned design and decisions: [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md).
+> **Status:** milestone 6. Sign in (or create an account, or use GitHub), upload PDFs or try the sample, ask questions and watch the answer stream in; clicking a citation opens the PDF page beside the answer with the passage highlighted. Light and dark themes, and a phone layout. Every user only ever sees their own documents. Answer quality is measured on a fixed question set, and CI fails if search gets worse. Usage limits, a backup model and hosting follow. Planned design and decisions: [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md).
 
 ## How it works so far
 
@@ -13,7 +13,8 @@ Built with Angular, Spring Boot, Spring AI, Postgres + pgvector and Keycloak, on
 3. **Process in the background**: worker threads take jobs from a queue table in Postgres (`SELECT … FOR UPDATE SKIP LOCKED`, so two workers never take the same job). A job held by a worker that crashed is taken over once its lease runs out; temporary errors are retried with a growing wait. Apache PDFBox reads the text page by page; it's split into passages of about 250 words that never cross a page break, so each passage has one exact page number.
 4. **Embed**: each passage is turned into 384 numbers by the open-source [bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) model, run inside the Java app with ONNX Runtime (no API calls, no quota). Stored in Postgres with pgvector.
 5. **Ask** (`POST /api/questions/stream`): two searches run over the user's own documents: pgvector finds passages close in meaning to the question, and Postgres full-text search finds passages containing its words. The two rankings are merged (reciprocal rank fusion) into the best 6 passages. Running headers and footers ("Page 3 of 60") were stripped during processing so they don't blur the matches. Gemini gets them numbered and must cite them like `[2]`. The answer streams to the browser as Server-Sent Events while it's written. Citation numbers that weren't one of the passages are removed before they're shown, even mid-stream, and the app says "not found" instead of guessing.
-6. **Read**: the Angular app renders the answer as Markdown (raw HTML from the model is shown as text, so a document can't inject markup), with each `[n]` as a link to its source passage and page.
+6. **Read**: the Angular app renders the answer as Markdown (raw HTML from the model is shown as text, so a document can't inject markup), with each `[n]` as a highlighter-style marker.
+7. **Check the source**: clicking a marker opens the cited page in a side panel, drawn with [pdf.js](https://mozilla.github.io/pdf.js/) from the original file (`GET /api/documents/{id}/file`, owner-checked), with the passage marked like a highlighter. The stored passage text and pdf.js's text of the page never match exactly (different PDF readers, joined hyphenations, removed headers), so both are reduced to letters and digits and the passage is found by short anchors at its start and end. pdf.js is only downloaded the first time a source is opened.
 
 **Keeping users apart, twice over.** Every query filters by the signed-in user. On top of that, each request's database connection switches to a restricted Postgres role with **row-level security**, so the database itself hides other users' rows, even from a query that forgot its filter. Tests check both layers.
 
@@ -43,6 +44,8 @@ Laptop: AMD Ryzen AI 9 HX PRO 375, JDK 25. Re-measured on the server later.
 | `scripts` | `dev-up.ps1` / `dev-down.ps1`: the same services with plain Podman on Windows (no compose tool needed); `keycloak-github.ps1`: adds GitHub sign-in |
 | `eval` | Question set with known answers, and the public-domain PDFs it's about |
 | `docs` | Project notes, decisions and the evaluation write-up |
+
+The frontend is organised by role: `core/` (API clients, login, theme, HTTP helpers), `shared/` (small reusable pieces), and `features/` (`chat` for the reading room, `reader` for the PDF source viewer, `welcome`), one folder per component.
 
 ## Prerequisites
 
@@ -82,7 +85,7 @@ Laptop: AMD Ryzen AI 9 HX PRO 375, JDK 25. Re-measured on the server later.
    npm install
    npm start                                    # http://localhost:4201
    ```
-   Open http://localhost:4201 and choose **Create an account** (any made-up email works locally; nothing is sent). The dev server forwards `/api` to the backend, so the browser talks to one address. (Port 4201, not Angular's usual 4200, so the trading-dashboard app can run at the same time.)
+   Open http://localhost:4201 and choose **Create an account** (any made-up email works locally; nothing is sent). The dev server forwards `/api` to the backend, so the browser talks to one address. (Port 4201, not Angular's usual 4200, so the trading-dashboard app can run at the same time.) No PDF to hand? **Try a sample PDF** adds the FTC's public-domain guide to protecting personal information, with questions to try once it's ready.
 5. Optional, **Sign in with GitHub**: create a GitHub OAuth app (GitHub → Settings → Developer settings → OAuth Apps) with homepage `http://localhost:4201` and callback `http://localhost:8180/realms/docassist/broker/github/endpoint`, then:
    ```powershell
    $env:GITHUB_CLIENT_ID = '...'; $env:GITHUB_CLIENT_SECRET = '...'

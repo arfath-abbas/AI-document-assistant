@@ -1,0 +1,51 @@
+:host {
+  display: block;
+}
+
+// The page itself stays white paper in both themes, as printed
+.sheet {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: var(--shadow-sheet);
+  transition: opacity 0.2s;
+  &.loading canvas {
+    opacity: 0.35;
+  }
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+// Highlighter strokes: multiply keeps the printed text readable through the colour
+.mark {
+  position: absolute;
+  border-radius: 0.15em 0.35em 0.2em 0.4em;
+  background: var(--mark-on-paper);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.state {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: #55606d;
+  font-size: 0.9rem;
+}
+
+.note,
+.error {
+  margin: 0.6rem 0 0;
+  font-size: 0.85rem;
+}
+
+.note {
+  color: var(--ink-soft);
+}

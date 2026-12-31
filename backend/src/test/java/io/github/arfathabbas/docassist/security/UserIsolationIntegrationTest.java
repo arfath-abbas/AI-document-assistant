@@ -82,6 +82,8 @@ class UserIsolationIntegrationTest {
         assertThat(as(BOB, mvc.get().uri("/api/documents"))).hasStatusOk().bodyJson()
                 .hasPathSatisfying("$.length()", v -> v.assertThat().isEqualTo(0));
         assertThat(as(BOB, mvc.get().uri("/api/documents/" + aliceDocument))).hasStatus(404);
+        assertThat(as(BOB, mvc.get().uri("/api/documents/" + aliceDocument + "/file"))).hasStatus(404);
+        assertThat(as(ALICE, mvc.get().uri("/api/documents/" + aliceDocument + "/file"))).hasStatusOk();
 
         assertThat(as(ALICE, mvc.get().uri("/api/documents"))).hasStatusOk().bodyJson()
                 .hasPathSatisfying("$.length()", v -> v.assertThat().isEqualTo(1))

@@ -26,6 +26,16 @@ export class DocumentsApi {
     return this.http.post<DocumentSummary>('/api/documents', form);
   }
 
+  /** Adds the sample PDF (or returns it if the user already has it). */
+  addSample(): Observable<DocumentSummary> {
+    return this.http.post<DocumentSummary>('/api/documents/sample', null);
+  }
+
+  /** The original PDF, for the viewer. */
+  file(id: string): Observable<ArrayBuffer> {
+    return this.http.get(`/api/documents/${encodeURIComponent(id)}/file`, { responseType: 'arraybuffer' });
+  }
+
   delete(id: string): Observable<void> {
     return this.http.delete<void>(`/api/documents/${encodeURIComponent(id)}`);
   }

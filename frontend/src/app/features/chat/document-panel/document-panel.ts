@@ -6,7 +6,7 @@ import { BusyOverlay } from '@shared/busy-overlay/busy-overlay';
 import { DocumentItem } from '../document-item/document-item';
 import { DocumentsStore } from '../state/documents-store';
 
-/** Upload button and the list of documents, with tick boxes to limit the search. */
+/** The library: upload button, the sample PDF, and the documents with tick boxes to limit the search. */
 @Component({
   selector: 'app-document-panel',
   imports: [DocumentItem, BusyOverlay],
@@ -21,6 +21,9 @@ export class DocumentPanel {
     const uploading = this.store.uploading();
     if (uploading) {
       return `Uploading ${uploading}`;
+    }
+    if (this.store.addingSample()) {
+      return 'Adding the sample PDF';
     }
     const deleting = this.store.documents().find((d) => d.id === this.store.deleting());
     return deleting ? `Removing ${deleting.filename}` : 'Working…';

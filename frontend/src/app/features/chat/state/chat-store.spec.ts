@@ -35,6 +35,16 @@ describe('ChatStore', () => {
     store = TestBed.inject(ChatStore);
   });
 
+  it('keeps track of the source open in the viewer', () => {
+    const citation = { number: 1, documentId: 'd1', filename: 'a.pdf', page: 3, text: 'x' };
+
+    store.openSource(4, citation);
+    expect(store.source()).toEqual({ turnId: 4, citation });
+
+    store.closeSource();
+    expect(store.source()).toBeNull();
+  });
+
   it('builds the answer from tokens, then replaces it with the final text', () => {
     store.ask('  When are invoices due?  ');
     expect(store.asking()).toBe(true);

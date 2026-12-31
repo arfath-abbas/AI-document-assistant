@@ -1,0 +1,43 @@
+<header class="head">
+  <span class="cite-badge" aria-hidden="true">{{ citation().number }}</span>
+  <div class="title">
+    <p class="eyebrow">Source {{ citation().number }}</p>
+    <h2 #heading tabindex="-1">{{ citation().filename }}</h2>
+  </div>
+  <button type="button" class="icon-button" aria-label="Close the source" (click)="closed.emit()">✕</button>
+</header>
+
+<nav class="pager" aria-label="Pages">
+  <button type="button" class="ghost" [disabled]="page() <= 1" (click)="go(page() - 1)">‹ Previous</button>
+  <span class="page-ref" aria-live="polite">
+    page {{ page() }}@if (pageCount(); as count) { of {{ count }} }
+  </span>
+  <button type="button" class="ghost" [disabled]="pageCount() !== null && page() >= pageCount()!" (click)="go(page() + 1)">
+    Next ›
+  </button>
+</nav>
+@if (page() !== citation().page) {
+  <button type="button" class="ghost back" (click)="go(citation().page)">Back to the cited page {{ citation().page }}</button>
+}
+
+<div class="viewer">
+  <app-pdf-page
+    [documentId]="citation().documentId"
+    [page]="page()"
+    [passage]="page() === citation().page ? citation().text : null"
+    [label]="'Page ' + page() + ' of ' + citation().filename"
+    (loaded)="pageCount.set($event)"
+  />
+</div>
+
+<details class="passage" [open]="true">
+  <summary>Passage text</summary>
+  <blockquote>{{ citation().text }}</blockquote>
+</details>
+
+<div class="actions">
+  <button type="button" class="secondary" (click)="openWholePdf()">Open the whole PDF</button>
+  @if (openError()) {
+    <p class="error" role="alert">The PDF couldn't be opened. Please try again in a moment.</p>
+  }
+</div>

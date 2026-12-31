@@ -35,6 +35,7 @@ describe('DocumentsStore', () => {
     list: ReturnType<typeof vi.fn>;
     upload: ReturnType<typeof vi.fn>;
     delete: ReturnType<typeof vi.fn>;
+    addSample: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(() => {
@@ -45,6 +46,7 @@ describe('DocumentsStore', () => {
       list: vi.fn(() => list.asObservable()),
       upload: vi.fn(),
       delete: vi.fn(),
+      addSample: vi.fn(),
     };
     TestBed.configureTestingModule({
       providers: [
@@ -176,5 +178,29 @@ describe('DocumentsStore', () => {
     await wait(150);
     expect(subscriptions()).toBe(3);
     store['eventsSubscription']?.unsubscribe();
+  });
+
+  it('adds the sample PDF behind the busy overlay', () => {
+    const reply = new Subject<DocumentSummary>();
+    api.addSample.mockReturnValue(reply.asObservable());
+
+    store.addSample();
+    store.addSample(); // a second click while busy does nothing
+
+    expect(api.addSample).toHaveBeenCalledTimes(1);
+    expect(store.busy()).toBe(true);
+    reply.next(doc('d1', { status: 'QUEUED' }));
+    reply.complete();
+    expect(store.busy()).toBe(false);
+    expect(store.documents().map((d) => d.status)).toEqual(['QUEUED']);
+  });
+
+  it('shows why the sample could not be added', () => {
+    api.addSample.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+
+    store.addSample();
+
+    expect(store.uploadError()).toBeTruthy();
+    expect(store.busy()).toBe(false);
   });
 });

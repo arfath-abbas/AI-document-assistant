@@ -15,7 +15,20 @@ Update this file after every decision.
 - **Milestone 4 (login, GitHub sign-in, per-user isolation with row-level security): built and verified locally** on 31 Dec 2026: 88 backend tests (incl. a real Keycloak container) and 49 Angular tests pass; production build OK (initial 79 kB gzipped). Live: two users created in the local realm, signed in with a scripted authorization-code + PKCE flow (code without the verifier refused), Alice uploaded and got a cited answer; Bob got an empty list, 404 on her document (view and delete) and "not found" when asking about it. GitHub sign-in script tested with dummy credentials (login page showed the GitHub button), then removed again; **real GitHub sign-in needs the owner's own GitHub OAuth app.** **The owner hasn't tried it in a browser yet.** Not committed yet.
 - Milestone 4 committed by the owner (`7aeecb7`); CI passed (x64, arm64, frontend).
 - **Milestone 5 (retrieval quality: golden set, evaluation, CI gate, hybrid search): built and measured locally** on 31 Dec 2026: 95 backend tests pass (1 skipped: the on-demand answer evaluation), 94% instruction / 87% branch coverage; 49 Angular tests unchanged. Hybrid search kept (measured better), header/footer removal kept (measured better). Write-up with all numbers: `docs/evaluation.md`. Not committed yet.
-- Next: milestone 6 (reading-room UI, citation side panel, PDF viewer with highlight, themes, sample-PDF button).
+- Milestone 5 committed by the owner (`02a3a63`).
+- **Milestone 6 (reading-room UI, source viewer with the passage highlighted in the PDF, themes, sample PDF): built and verified locally** on 31 Dec 2026: 98 backend tests (1 skipped: the on-demand answer evaluation; 93% instruction / 86% branch coverage) and 73 Angular tests pass; production build OK (initial 87 kB gzipped; chat page 34 kB; pdf.js 112 kB, loaded only when a source is first opened). Live, in headless Edge driven by a scratch Playwright script: sign in through Keycloak, "Try a sample PDF", sample READY, suggested question answered with citations, source opened with the passage marked on the page (17 marks), dark theme, 1100 px (drawer) and 390 px (one pane at a time) layouts all checked by screenshot. **The owner hasn't tried it in a browser yet.** Not committed yet.
+- Next: milestone 7 (limits and resilience: per-user and global caps, Groq fallback, friendly quota messages, inactive-account cleanup).
+
+## Built so far (milestone 6)
+
+- **Backend**: `GET /api/documents/{id}/file` streams the original PDF from storage (`FileStorage.open`, not loaded into memory), owner-checked like everything else (another user's id → 404), `Content-Disposition: inline` with the UTF-8 filename, `Cache-Control: no-store` (the URL is the same for everyone using that browser; the viewer keeps its own copy). `POST /api/documents/sample` (`SampleDocument`): adds the FTC guide as "FTC - Protecting Personal Information (sample).pdf" through the normal ingestion path; 202 when added, 200 with the existing one if the user already has it (not FAILED), so repeated clicks don't duplicate it. The PDF is copied at build time from `eval/documents/` into `samples/` on the classpath (`maven-resources-plugin` `copy-resources` in `pom.xml`; one copy in the repo; the Docker build in milestone 9 must include `eval/documents`). `StorageException` now → 503 problem detail with `Retry-After`. Tests: `DocumentFileAndSampleIntegrationTest`, plus file access in `UserIsolationIntegrationTest`.
+- **Source viewer** (`features/reader/`): **pdf.js 6.5 (`pdfjs-dist`, Apache 2.0)**, our own single-page view rather than pdf.js's full viewer component (smaller, and styled to fit). `PdfDocuments` fetches the file with the user's token (`DocumentsApi.file`, as bytes), lazy-imports pdf.js the first time, keeps the last 3 PDFs loaded (object URL for "Open the whole PDF" in a new tab at the shown page). Worker, cmaps, ICC profiles, standard fonts and wasm decoders are copied to `/pdfjs/` by `angular.json` assets. `PdfPage` renders one page to a canvas sized to the pane (redraws on resize, device-pixel sharp) and draws highlighter marks as positioned spans (percentages of the page, so they scale), `mix-blend-mode: multiply` so text stays readable.
+- **Finding the passage on the page** (`highlight/passage-match.ts`, pure functions with tests): PDFBox's text (stored passages) never matches pdf.js's exactly, so both are reduced to letters and digits (NFKC, lower case: ligatures split, hyphens/soft hyphens/spacing ignored); the passage is located by 24-character anchors from its start and from its end (trying a little further in if the first anchor differs), then mapped back to text items; partial first/last items are cut proportionally; pieces on one line are merged into one mark. If it can't be found, the page is still shown with a note, and the passage text is always shown below.
+- **Layout** (#20): three panes on wide screens (library | conversation | source, grid); 48–75rem the source slides in as a drawer over the conversation; under 48rem one pane at a time with a Library / Conversation / Source switcher. Opening a source moves focus to its heading; closing (✕ or Escape) returns focus to where it was. Removing a document closes its open source. The open citation is shown as pressed in its answer's source list.
+- **Look**: tokens in `styles.scss` (paper light theme, "night reading" dark theme; components use only tokens), fonts self-hosted from Fontsource npm packages (OFL; Source Serif 4 variable incl. italic, IBM Plex Sans variable, IBM Plex Mono 400), no Google Fonts CDN. Citation numbers are highlighter-style badges (also in the answer text); answers set in serif at a 46rem measure; library documents as index cards with a status-coloured spine; page numbers in Plex Mono. The PDF page stays white in the dark theme. `ThemeService` (`core/theme`): follows `prefers-color-scheme` until the user toggles (header button "Night"/"Day"), choice in `localStorage`, sets `data-theme` on `<html>`; CSS also follows the device before the app starts, so no flash.
+- **Sample PDF**: "Try a sample PDF" in the empty library and on the first-run screen (busy overlay while adding). When the sample is ready and nothing has been asked yet, four suggested questions (all answered correctly in the evaluation) can be clicked (`features/chat/sample/sample-questions.ts`; the filename must match `SampleDocument.FILENAME`).
+- Welcome page redesigned (headline with highlighter, three steps, the privacy note).
+- **UI check without a test framework yet**: `playwright-core` driving the installed Edge in `.agents/scratch/ui/tour.mjs` (gitignored, agent-only); real end-to-end tests with Playwright come in milestone 8.
 
 ## Built so far (milestone 5)
 
@@ -59,7 +72,7 @@ Update this file after every decision.
 - Splitter fix found on the real IRS PDF: words broken at line ends with a **soft hyphen (U+00AD)** or U+2010 came out as "Thurs- day"; now joined, and leftover soft hyphens removed. Documents uploaded before this fix keep the old text (re-upload to fix).
 - `frontend/` (basic screen; the full "reading room" design is milestone 6): `ChatPage` (lazy route) with `DocumentPanel` (upload button, list with checkboxes to limit the search, upload errors from problem details) and `ChatTurnView` (question, streamed answer, "Searching your documents…", Stop, sources as `<details>` with file, page and passage text; clicking a `[n]` marker opens its source). State in `ChatStore` (signals); one question at a time. `AnswersApi` streams with **HttpClient + fetch backend + `reportProgress`** (not `EventSource`, which can't POST or send the Authorization header needed in milestone 4) and its own `SseParser`. Answers rendered with **marked 18** (MIT): raw HTML tokens are escaped, then Angular's `[innerHTML]` sanitiser runs; `[n]` become `<a class="cite" href="#cite-n">` handled by a click listener. Design tokens (CSS variables) in `styles.scss` for milestone 6 to build on.
 - Dev server now on **port 4201** (`angular.json`), because the trading-dashboard dev server uses 4200.
-- **Frontend folder layout (owner asked for it: no crowded folders):** organised by role and feature, one folder per component (its `.ts`, `.html`, `.scss`, `.spec.ts`), at most ~4 files per folder. Import aliases `@core/*`, `@features/*` and `@shared/*` (`tsconfig.json` `paths`) instead of long `../../../` paths; imports inside a feature stay relative. Keep this pattern for new code (layout as of milestone 3):
+- **Frontend folder layout (owner asked for it: no crowded folders):** organised by role and feature, one folder per component (its `.ts`, `.html`, `.scss`, `.spec.ts`), at most ~4 files per folder. Import aliases `@core/*`, `@features/*` and `@shared/*` (`tsconfig.json` `paths`) instead of long `../../../` paths; imports inside a feature stay relative. Keep this pattern for new code (layout as of milestone 6):
   ```
   src/app/
     app.ts|html|scss|spec.ts, app.config.ts, app.routes.ts   (shell, providers, routes)
@@ -71,16 +84,24 @@ Update this file after every decision.
       config/                 app-config (+spec): reads /app-config.json
       http/                   problem, session-expired-interceptor (+specs)
       http/sse/               sse-parser (+spec), sse-stream (readSse over HttpClient)
+      theme/                  theme (+spec): light/dark, follows the device, remembered
     shared/
       busy-overlay/           spinner + backdrop for quick actions
+      theme-toggle/           the Night/Day header button
     features/
-      chat/                   the chat screen
-        chat-page/            page component (lazy route), composes the parts below
+      chat/                   the reading room screen
+        chat-page/            page component (lazy route): three panes, phone switcher
         chat-turn/            one question + streamed answer + sources (+spec)
-        document-panel/       upload button + document list
+        document-panel/       the library: upload, sample PDF, document list
         document-item/        one document: status, progress, remove (+spec)
-        state/                chat-store, documents-store (signals) (+specs)
+        sample/               sample-questions: the sample's name and questions to try
+        state/                chat-store (incl. the open source), documents-store (+specs)
         rendering/            answer-html: Markdown + citation links (+spec)
+      reader/                 the source viewer
+        source-panel/         cited page, paging, passage text, open the whole PDF (+spec)
+        pdf-page/             one PDF page on a canvas with highlighter marks (+spec)
+        pdf/                  pdf-documents (loads pdf.js lazily, keeps 3 PDFs), fake-pdf for tests
+        highlight/            passage-match: find the passage on the page, mark rectangles (+spec)
       welcome/
         welcome-page/         for visitors: what it is, Sign in / Create an account (+spec)
   ```

@@ -30,13 +30,16 @@ export class DocumentsStore {
   readonly uploadError = signal<string | null>(null);
   /** A delete in progress (one at a time). */
   readonly deleting = signal<string | null>(null);
+  readonly addingSample = signal(false);
   /** Documents to search; empty means all ready ones. */
   readonly selectedIds = signal<ReadonlySet<string>>(new Set());
 
   readonly hasDocuments = computed(() => this.documents().length > 0);
   readonly hasReady = computed(() => this.documents().some((d) => d.status === 'READY'));
   /** Upload or delete under way: the panel shows a busy overlay and blocks more clicks. */
-  readonly busy = computed(() => this.uploading() !== null || this.deleting() !== null);
+  readonly busy = computed(
+    () => this.uploading() !== null || this.deleting() !== null || this.addingSample(),
+  );
 
   private listLoading = false;
   private changesWhileLoading: DocumentSummary[] = [];
@@ -88,6 +91,22 @@ export class DocumentsStore {
         }),
         finalize(() => this.uploading.set(null)),
       )
+      .subscribe({
+        next: (document) => this.upsert(document),
+        error: (error) => this.uploadError.set(problemMessage(error)),
+      });
+  }
+
+  /** Adds the sample PDF; if the user already has it, nothing changes. */
+  addSample(): void {
+    if (this.busy()) {
+      return;
+    }
+    this.addingSample.set(true);
+    this.uploadError.set(null);
+    this.api
+      .addSample()
+      .pipe(finalize(() => this.addingSample.set(false)))
       .subscribe({
         next: (document) => this.upsert(document),
         error: (error) => this.uploadError.set(problemMessage(error)),

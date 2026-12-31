@@ -1,14 +1,23 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
-
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { Citation } from '@core/api/models';
+import { SourcePanel } from '@features/reader/source-panel/source-panel';
 import { ChatTurnView } from '../chat-turn/chat-turn';
 import { DocumentPanel } from '../document-panel/document-panel';
-import { ChatStore } from '../state/chat-store';
+import { SAMPLE_FILENAME, SAMPLE_QUESTIONS } from '../sample/sample-questions';
+import { ChatStore, Turn } from '../state/chat-store';
 import { DocumentsStore } from '../state/documents-store';
 
-/** The main screen: documents on the left, the conversation on the right. */
+/** Which pane is shown on narrow screens, where only one fits. */
+export type Pane = 'library' | 'chat' | 'source';
+
+/**
+ * The reading room: the library on the left, the conversation in the middle, and the source
+ * viewer on the right once a citation is opened (over the conversation on medium screens;
+ * one pane at a time, with a switcher, on phones).
+ */
 @Component({
   selector: 'app-chat-page',
-  imports: [DocumentPanel, ChatTurnView],
+  imports: [DocumentPanel, ChatTurnView, SourcePanel],
   providers: [DocumentsStore, ChatStore],
   templateUrl: './chat-page.html',
   styleUrl: './chat-page.scss',
@@ -18,9 +27,49 @@ export class ChatPage implements OnInit {
   protected readonly chat = inject(ChatStore);
   protected readonly documents = inject(DocumentsStore);
   protected readonly question = signal('');
+  protected readonly pane = signal<Pane>('chat');
+  protected readonly sampleQuestions = SAMPLE_QUESTIONS;
+  protected readonly sampleReady = computed(() =>
+    this.documents.documents().some((d) => d.filename === SAMPLE_FILENAME && d.status === 'READY'),
+  );
+
+  /** Where focus was before the viewer opened, to go back there when it closes. */
+  private returnFocusTo: HTMLElement | null = null;
+
+  constructor() {
+    // A removed document can't be shown any more
+    effect(() => {
+      const source = this.chat.source();
+      if (source && !this.documents.documents().some((d) => d.id === source.citation.documentId)) {
+        this.closeSource();
+      }
+    });
+  }
 
   ngOnInit(): void {
     this.documents.connect();
+  }
+
+  protected openSource(turn: Turn, citation: Citation): void {
+    if (!this.chat.source()) {
+      this.returnFocusTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
+    this.chat.openSource(turn.id, citation);
+    this.pane.set('source');
+  }
+
+  protected closeSource(): void {
+    this.chat.closeSource();
+    if (this.pane() === 'source') {
+      this.pane.set('chat');
+    }
+    this.returnFocusTo?.focus();
+    this.returnFocusTo = null;
+  }
+
+  protected activeNumber(turn: Turn): number | null {
+    const source = this.chat.source();
+    return source?.turnId === turn.id ? source.citation.number : null;
   }
 
   protected submit(event?: Event): void {
@@ -30,6 +79,12 @@ export class ChatPage implements OnInit {
     }
     this.chat.ask(this.question());
     this.question.set('');
+    this.pane.set('chat');
+  }
+
+  protected askSample(question: string): void {
+    this.question.set(question);
+    this.submit();
   }
 
   /** Enter sends; Shift+Enter starts a new line. */

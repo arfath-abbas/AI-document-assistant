@@ -20,6 +20,12 @@ export interface Turn {
   error?: string;
 }
 
+/** A cited passage the user opened, and the answer it belongs to. */
+export interface OpenSource {
+  turnId: number;
+  citation: Citation;
+}
+
 /**
  * The conversation, held in signals. One question at a time (the free LLM quota is small).
  * Which documents to search comes from the {@link DocumentsStore}.
@@ -31,6 +37,8 @@ export class ChatStore {
 
   readonly turns = signal<Turn[]>([]);
   readonly asking = computed(() => this.turns().some((t) => t.status === 'streaming'));
+  /** The source open in the viewer, if any. */
+  readonly source = signal<OpenSource | null>(null);
 
   private nextId = 1;
   private answerSubscription?: Subscription;
@@ -67,6 +75,14 @@ export class ChatStore {
             break;
         }
       });
+  }
+
+  openSource(turnId: number, citation: Citation): void {
+    this.source.set({ turnId, citation });
+  }
+
+  closeSource(): void {
+    this.source.set(null);
   }
 
   /** Stops the answer being written; the request is aborted, so the model stops too. */

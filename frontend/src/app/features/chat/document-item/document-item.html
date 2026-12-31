@@ -1,4 +1,4 @@
-<div class="item" [class.failed]="document().status === 'FAILED'">
+<div class="item" [class.ready]="ready()" [class.working]="working()" [class.failed]="document().status === 'FAILED'">
   @if (ready()) {
     <input
       type="checkbox"

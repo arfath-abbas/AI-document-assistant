@@ -188,6 +188,33 @@
                     </execution>
                 </executions>
             </plugin>
+            <!-- The "Try a sample PDF" document. Copied from the golden set (eval/documents) so the
+                 repo holds one copy of it. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>copy-sample-pdf</id>
+                        <phase>process-resources</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.outputDirectory}/samples</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.basedir}/../eval/documents</directory>
+                                    <includes>
+                                        <include>ftc-protecting-personal-information.pdf</include>
+                                    </includes>
+                                    <filtering>false</filtering>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <!-- Load Mockito as a Java agent; self-attaching is blocked by future JDKs -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

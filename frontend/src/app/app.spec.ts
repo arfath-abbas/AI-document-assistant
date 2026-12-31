@@ -41,7 +41,7 @@ describe('App', () => {
     const element = await render();
 
     expect(element.querySelector('.user')?.textContent).toContain('Ada Lovelace');
-    element.querySelector<HTMLButtonElement>('.user button')!.click();
+    element.querySelector<HTMLButtonElement>('.tools button.secondary')!.click();
     expect(keycloak.logout).toHaveBeenCalledWith({ redirectUri: `${window.location.origin}/welcome` });
   });
 });

@@ -1,5 +1,7 @@
 package io.github.arfathabbas.docassist.storage;
 
+import java.io.InputStream;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.core.exception.SdkException;
@@ -58,6 +60,15 @@ public class S3FileStorage implements FileStorage {
     public byte[] get(String key) {
         try {
             return s3.getObjectAsBytes(b -> b.bucket(bucket).key(key)).asByteArray();
+        } catch (SdkException e) {
+            throw new StorageException("Could not read " + key, e);
+        }
+    }
+
+    @Override
+    public InputStream open(String key) {
+        try {
+            return s3.getObject(b -> b.bucket(bucket).key(key));
         } catch (SdkException e) {
             throw new StorageException("Could not read " + key, e);
         }

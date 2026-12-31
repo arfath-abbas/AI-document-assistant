@@ -1,24 +1,47 @@
-<div class="layout">
-  <app-document-panel class="documents" />
+<div class="room" [class.with-source]="chat.source()" [attr.data-pane]="pane()">
+  <nav class="switcher" aria-label="Show">
+    <button type="button" [attr.aria-pressed]="pane() === 'library'" (click)="pane.set('library')">Library</button>
+    <button type="button" [attr.aria-pressed]="pane() === 'chat'" (click)="pane.set('chat')">Conversation</button>
+    @if (chat.source()) {
+      <button type="button" [attr.aria-pressed]="pane() === 'source'" (click)="pane.set('source')">Source</button>
+    }
+  </nav>
 
-  <section class="conversation" aria-label="Conversation">
+  <app-document-panel class="pane library" />
+
+  <section class="pane conversation" aria-label="Conversation">
     <div class="turns">
       @for (turn of chat.turns(); track turn.id) {
-        <app-chat-turn [turn]="turn" />
+        <app-chat-turn [turn]="turn" [activeNumber]="activeNumber(turn)" (sourceOpened)="openSource(turn, $event)" />
       } @empty {
         <div class="intro">
+          <p class="eyebrow">Reading room</p>
           <h2>Ask your documents</h2>
           @if (documents.hasReady()) {
-            <p>Ask a question below. Answers cite the page they came from.</p>
+            <p>
+              Ask a question below. Every answer cites the pages it came from: click a
+              <span class="cite-badge">1</span> to see the passage marked in the PDF.
+            </p>
+            @if (sampleReady()) {
+              <p class="try">Questions to try on the sample:</p>
+              <ul class="suggestions">
+                @for (q of sampleQuestions; track q) {
+                  <li>
+                    <button type="button" class="suggestion" [disabled]="chat.asking()" (click)="askSample(q)">{{ q }}</button>
+                  </li>
+                }
+              </ul>
+            }
           } @else if (documents.hasDocuments()) {
-            <p>Your documents are being processed. You can ask once one is ready.</p>
+            <p>Your documents are being read. You can ask as soon as one is ready.</p>
           } @else {
-            <p>Upload a PDF on the left, then ask a question about it.</p>
+            <p>Upload a PDF to the library, then ask about it in plain English.</p>
+            <button type="button" [disabled]="documents.busy()" (click)="documents.addSample()">Try a sample PDF</button>
+            <p class="fineprint">The FTC's guide "Protecting Personal Information" (36 pages, public domain).</p>
           }
         </div>
       }
     </div>
-
     <form class="ask" (submit)="submit($event)">
       <label class="visually-hidden" for="question">Your question</label>
       <textarea
@@ -37,4 +60,8 @@
       }
     </form>
   </section>
+
+  @if (chat.source(); as source) {
+    <app-source-panel class="pane source" role="complementary" aria-label="Source" [citation]="source.citation" (closed)="closeSource()" />
+  }
 </div>

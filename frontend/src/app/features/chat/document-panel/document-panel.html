@@ -1,25 +1,23 @@
 <app-busy-overlay [active]="store.busy()" [label]="busyLabel()" />
-
-<h2>Documents</h2>
-
-<label class="upload button" [class.disabled]="store.busy()">
-  <input
-    type="file"
-    accept="application/pdf,.pdf"
-    multiple
-    [disabled]="store.busy()"
-    (change)="onFilesChosen($event)"
-  />
-  Upload PDFs
-</label>
-
+<div class="head">
+  <h2>Library</h2>
+  <label class="upload button" [class.disabled]="store.busy()">
+    <input
+      type="file"
+      accept="application/pdf,.pdf"
+      multiple
+      [disabled]="store.busy()"
+      (change)="onFilesChosen($event)"
+    />
+    Upload PDFs
+  </label>
+</div>
 @if (store.uploadError(); as error) {
   <p class="error" role="alert">{{ error }}</p>
 }
 @if (store.loadError(); as error) {
   <p class="error" role="alert">{{ error }}</p>
 }
-
 @if (store.hasDocuments()) {
   <p class="hint">
     {{
@@ -42,5 +40,11 @@
     }
   </ul>
 } @else {
-  <p class="hint">No documents yet. Uploads are processed in the background; you can keep working.</p>
+  <div class="empty">
+    <p>No documents yet. Upload PDFs with selectable text, up to 20 MB and 300 pages each. They're read in the background, so you can keep working.</p>
+    <p>No PDF to hand?</p>
+    <button type="button" class="secondary" [disabled]="store.busy()" (click)="store.addSample()">
+      Try a sample PDF
+    </button>
+  </div>
 }

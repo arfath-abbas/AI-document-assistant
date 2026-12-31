@@ -72,6 +72,16 @@ public class DocumentStore {
                 .optional();
     }
 
+    /** Where the user's document's original file is kept; empty if there's no such document or file. */
+    public Optional<String> storageKey(String ownerId, UUID id) {
+        return jdbc.sql("SELECT storage_key FROM documents WHERE id = :id AND owner_id = :ownerId"
+                        + " AND storage_key IS NOT NULL")
+                .param("id", id)
+                .param("ownerId", ownerId)
+                .query(String.class)
+                .optional();
+    }
+
     /**
      * Deletes the user's document with its passages and job (foreign keys cascade).
      *

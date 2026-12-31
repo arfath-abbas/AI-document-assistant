@@ -1,13 +1,5 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  ElementRef,
-  computed,
-  inject,
-  input,
-  signal,
-} from '@angular/core';
-
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { Citation } from '@core/api/models';
 import { citationFromClick, renderAnswer } from '../rendering/answer-html';
 import { Turn } from '../state/chat-store';
 
@@ -20,16 +12,12 @@ import { Turn } from '../state/chat-store';
 })
 export class ChatTurnView {
   readonly turn = input.required<Turn>();
-
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** The number of this answer's source that's open in the viewer, if any. */
+  readonly activeNumber = input<number | null>(null);
+  /** The user wants to see a source (clicked a marker or a source in the list). */
+  readonly sourceOpened = output<Citation>();
 
   protected readonly html = computed(() => renderAnswer(this.turn().text));
-  /** The source the user last clicked a marker for; it's opened and highlighted. */
-  protected readonly activeCitation = signal<number | null>(null);
-
-  protected sourceId(number: number): string {
-    return `source-${this.turn().id}-${number}`;
-  }
 
   protected onAnswerClick(event: MouseEvent): void {
     const number = citationFromClick(event.target);
@@ -37,24 +25,9 @@ export class ChatTurnView {
       return;
     }
     event.preventDefault();
-    this.showSource(number);
-  }
-
-  protected showSource(number: number): void {
-    this.activeCitation.set(number);
-    const source = this.host.nativeElement.querySelector<HTMLElement>(`#${this.sourceId(number)}`);
-    if (source) {
-      source.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
-      source.querySelector<HTMLElement>('summary')?.focus();
-    }
-  }
-
-  protected onToggle(number: number, event: Event): void {
-    const open = (event.target as HTMLDetailsElement).open;
-    if (open) {
-      this.activeCitation.set(number);
-    } else if (this.activeCitation() === number) {
-      this.activeCitation.set(null);
+    const citation = this.turn().citations.find((c) => c.number === number);
+    if (citation) {
+      this.sourceOpened.emit(citation);
     }
   }
 }

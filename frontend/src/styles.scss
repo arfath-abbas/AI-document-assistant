@@ -1,22 +1,76 @@
-/* Base styles and design tokens. Milestone 6 replaces these with the full "reading room"
-   design (fonts, dark theme); components already use the tokens below. */
+/* "Reading room" design (decision #20): warm paper in daylight, "night reading" after dark.
+   Fonts are self-hosted from Fontsource packages (SIL Open Font Licence), see angular.json:
+   Source Serif 4 for headings and answers, IBM Plex Sans for the interface, IBM Plex Mono
+   for page references. Components only use the tokens below, never raw colours. */
+
+@mixin light-tokens {
+  --paper: #f3eee3;
+  --surface: #fbf8f2;
+  --surface-sunk: #efe9dc;
+  --ink: #1f2430;
+  --ink-soft: #586070;
+  --accent: #234a7d;
+  --accent-hover: #1a3961;
+  --accent-soft: rgba(35, 74, 125, 0.08);
+  --accent-ink: #ffffff;
+  --highlight: #f5d76e;
+  --line: #ddd4c2;
+  --line-strong: #c2b69e;
+  --danger: #a12622;
+  --shadow-sheet: 0 1px 2px rgba(60, 45, 20, 0.12), 0 6px 18px rgba(60, 45, 20, 0.1);
+  --shadow-drawer: -12px 0 32px rgba(40, 30, 10, 0.18);
+}
+
+@mixin dark-tokens {
+  --paper: #15171c;
+  --surface: #1c1f26;
+  --surface-sunk: #181a20;
+  --ink: #e8e3d8;
+  --ink-soft: #a7a397;
+  --accent: #93b4e8;
+  --accent-hover: #b0c9f0;
+  --accent-soft: rgba(147, 180, 232, 0.1);
+  --accent-ink: #0f1520;
+  --highlight: #d9b44a;
+  --line: #30343e;
+  --line-strong: #474c58;
+  --danger: #f08a80;
+  --shadow-sheet: 0 2px 12px rgba(0, 0, 0, 0.55);
+  --shadow-drawer: -12px 0 32px rgba(0, 0, 0, 0.5);
+}
 
 :root {
-  --paper: #f6f2e9;
-  --surface: #fffdf8;
-  --ink: #1d2733;
-  --ink-soft: #55606d;
-  --accent: #1f4e8c;
-  --accent-ink: #ffffff;
-  --highlight: #fbe39b;
-  --line: #e3dccb;
-  --danger: #9b1c1c;
+  @include light-tokens;
+  // Same in both themes: highlighter marks sit on white PDF pages and under dark text
+  --highlight-ink: #1f2430;
+  --mark-on-paper: rgba(250, 210, 60, 0.5);
   --radius: 6px;
-
+  --measure: 46rem;
+  --font-serif: 'Source Serif 4 Variable', 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  --font-sans: 'IBM Plex Sans Variable', 'IBM Plex Sans', system-ui, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
   color-scheme: light;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  color: var(--ink);
+}
+
+:root[data-theme='dark'] {
+  @include dark-tokens;
+  color-scheme: dark;
+}
+
+// Before the app has started (and set data-theme), follow the device
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    @include dark-tokens;
+    color-scheme: dark;
+  }
+}
+
+html {
   background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
 }
 
 *,
@@ -29,45 +83,180 @@ body {
   margin: 0;
 }
 
+::selection {
+  background: var(--highlight);
+  color: var(--highlight-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+a {
+  color: var(--accent);
+}
+
+// ---- Buttons --------------------------------------------------------------------------
+
 button,
 .button {
-  display: inline-block;
-  padding: 0.6rem 1.1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.55rem 1.05rem;
   border: 1px solid var(--accent);
   border-radius: var(--radius);
   background: var(--accent);
   color: var(--accent-ink);
   font: inherit;
   font-weight: 600;
+  line-height: 1.3;
   cursor: pointer;
-
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+  &:hover:not(:disabled, .disabled) {
+    border-color: var(--accent-hover);
+    background: var(--accent-hover);
+  }
   &:disabled,
   &.disabled {
-    opacity: 0.55;
+    opacity: 0.5;
     cursor: not-allowed;
   }
-
   &.secondary {
     background: transparent;
     color: var(--accent);
+    &:hover:not(:disabled) {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
   }
-
-  &:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+  &.ghost,
+  &.icon-button {
+    border-color: transparent;
+    background: transparent;
+    color: var(--ink-soft);
+    font-weight: 500;
+    &:hover:not(:disabled) {
+      border-color: transparent;
+      background: var(--surface-sunk);
+      color: var(--ink);
+    }
+  }
+  &.ghost {
+    padding: 0.35rem 0.6rem;
+  }
+  &.icon-button {
+    width: 2.2rem;
+    height: 2.2rem;
+    padding: 0;
   }
 }
 
+// ---- Text helpers ------------------------------------------------------------------------
+
+/** Small label above a heading or section. */
+.eyebrow {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/** Page numbers and other references, set like a footnote. */
+.page-ref {
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+/** A citation number, drawn like a highlighter stroke. */
+.cite-badge,
+.answer-text a.cite {
+  display: inline-flex;
+  justify-content: center;
+  min-width: 1.5em;
+  padding: 0 0.35em;
+  border-radius: 0.2em 0.5em 0.25em 0.55em;
+  background: var(--highlight);
+  color: var(--highlight-ink);
+  font-family: var(--font-sans);
+  font-size: 0.75em;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.55;
+  text-decoration: none;
+}
+
+.hl {
+  padding: 0 0.12em;
+  border-radius: 0.2em 0.5em 0.25em 0.55em;
+  background: linear-gradient(transparent 30%, var(--highlight) 30%, var(--highlight) 88%, transparent 88%);
+  color: var(--highlight-ink);
+}
+
+/** The answer: rendered Markdown (from [innerHTML], so styled here rather than in the component). */
+.answer-text {
+  overflow-wrap: anywhere;
+  > :first-child {
+    margin-top: 0;
+  }
+  > :last-child {
+    margin-bottom: 0;
+  }
+  p,
+  ul,
+  ol {
+    margin: 0 0 0.8em;
+  }
+  li {
+    margin-bottom: 0.25em;
+  }
+  code {
+    padding: 0 0.25em;
+    border-radius: 3px;
+    background: var(--surface-sunk);
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+  }
+  blockquote {
+    margin: 0 0 0.8em;
+    padding-left: 0.9em;
+    border-left: 3px solid var(--line-strong);
+    color: var(--ink-soft);
+  }
+  a.cite {
+    margin: 0 0.12em;
+    vertical-align: 0.12em;
+    cursor: pointer;
+    &:hover,
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+  }
+}
+
+// ---- Forms -------------------------------------------------------------------------------
+
 textarea {
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--line);
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   background: var(--surface);
   color: inherit;
   font: inherit;
-
+  &::placeholder {
+    color: var(--ink-soft);
+  }
   &:focus-visible {
-    outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
 }

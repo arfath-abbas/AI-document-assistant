@@ -1,113 +1,106 @@
 :host {
   display: block;
-  max-width: 48rem;
-  margin: 0 auto 2rem;
+  max-width: var(--measure);
+  margin: 0 auto 2.75rem;
 }
 
 .question {
-  margin: 0 0 0.75rem;
-  font-weight: 600;
+  margin-bottom: 0.9rem;
+  padding-left: 0.9rem;
+  border-left: 2px solid var(--accent);
+}
+
+.question-text {
+  margin: 0.15rem 0 0;
+  font-weight: 500;
   white-space: pre-wrap;
 }
 
 .answer {
-  line-height: 1.6;
-
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
+  line-height: 1.7;
   &.not-found {
     color: var(--ink-soft);
     font-style: italic;
   }
 }
 
-.answer-text {
-  // The answer HTML comes from [innerHTML], so Angular's style scoping can't reach it
-  // without ::ng-deep (still limited to inside .answer-text).
-  ::ng-deep > :first-child {
-    margin-top: 0;
-  }
-
-  // Citation markers: small highlighted numbers that open the source below
-  ::ng-deep a.cite {
-    display: inline-block;
-    min-width: 1.3em;
-    margin: 0 0.1em;
-    padding: 0 0.3em;
-    border-radius: 3px;
-    background: var(--highlight);
-    color: var(--ink);
-    font-size: 0.8em;
-    font-weight: 600;
-    line-height: 1.4;
-    text-align: center;
-    text-decoration: none;
-    vertical-align: 0.15em;
-
-    &:hover,
-    &:focus-visible {
-      outline: 2px solid var(--accent);
-    }
-  }
-}
-
 .thinking,
 .note {
   color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 0.95rem;
+}
+
+.thinking::after {
+  content: '';
+  display: inline-block;
+  width: 1.5em;
+  height: 0.5em;
+  margin-left: 0.35em;
+  border-radius: 0.2em 0.4em;
+  background: var(--highlight);
+  animation: sweep 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes sweep {
+  from {
+    transform: scaleX(0.2);
+    transform-origin: left;
+  }
+  to {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thinking::after {
+    animation: none;
+  }
 }
 
 .sources {
-  margin-top: 1rem;
-
-  h3 {
-    margin: 0 0 0.5rem;
-    font-size: 0.85rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--ink-soft);
+  margin-top: 1.1rem;
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0.4rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    min-width: 0;
+    max-width: 100%;
   }
 }
 
-details {
+.source {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+  padding: 0.35rem 0.7rem 0.35rem 0.4rem;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  margin-bottom: 0.5rem;
   background: var(--surface);
-
-  &.active {
+  color: var(--ink);
+  font-weight: 500;
+  text-align: left;
+  &:hover {
     border-color: var(--accent);
   }
-}
-
-summary {
-  display: flex;
-  gap: 0.6rem;
-  align-items: baseline;
-  padding: 0.5rem 0.75rem;
-  cursor: pointer;
-}
-
-.number {
-  padding: 0 0.35em;
-  border-radius: 3px;
-  background: var(--highlight);
-  font-size: 0.8em;
-  font-weight: 600;
+  &.active {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
 }
 
 .file {
-  overflow-wrap: anywhere;
-}
-
-.page {
-  margin-left: auto;
-  color: var(--ink-soft);
-  font-size: 0.85rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-blockquote {
-  margin: 0;
-  padding: 0.25rem 0.75rem 0.75rem;
-  white-space: pre-wrap;
-  color: var(--ink-soft);
-  font-size: 0.92rem;
+  font-size: 0.88rem;
 }

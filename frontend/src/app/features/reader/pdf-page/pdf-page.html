@@ -1,0 +1,20 @@
+<div class="sheet" role="img" [attr.aria-label]="label()" [style.aspect-ratio]="ratio()" [class.loading]="status() === 'loading'">
+  <canvas #canvas></canvas>
+  @for (mark of marks(); track $index) {
+    <span
+      class="mark"
+      [style.left.%]="mark.left * 100"
+      [style.top.%]="mark.top * 100"
+      [style.width.%]="mark.width * 100"
+      [style.height.%]="mark.height * 100"
+    ></span>
+  }
+  @if (status() === 'loading') {
+    <p class="state">Opening page {{ page() }}…</p>
+  }
+</div>
+@if (status() === 'error') {
+  <p class="error" role="alert">This page couldn't be shown. Please try again in a moment.</p>
+} @else if (marked() === false) {
+  <p class="note">The passage couldn't be marked on this page; its text is shown below.</p>
+}

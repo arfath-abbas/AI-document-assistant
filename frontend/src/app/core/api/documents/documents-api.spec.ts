@@ -45,4 +45,18 @@ describe('DocumentsApi', () => {
     expect(remove.request.method).toBe('DELETE');
     remove.flush(null);
   });
+
+  it('adds the sample and fetches original files as bytes', () => {
+    api.addSample().subscribe();
+    const sample = http.expectOne('/api/documents/sample');
+    expect(sample.request.method).toBe('POST');
+    sample.flush({});
+
+    let bytes: ArrayBuffer | undefined;
+    api.file('d 1').subscribe((b) => (bytes = b));
+    const file = http.expectOne('/api/documents/d%201/file');
+    expect(file.request.responseType).toBe('arraybuffer');
+    file.flush(new ArrayBuffer(4));
+    expect(bytes?.byteLength).toBe(4);
+  });
 });

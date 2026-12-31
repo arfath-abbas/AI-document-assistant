@@ -1,15 +1,33 @@
 <section class="welcome">
-  <h2>Ask your PDFs questions, and see exactly where each answer came from</h2>
-  <p>
-    Upload a PDF, ask in plain English, and the answer is written as you watch, with numbered
-    citations that open the passage and page they came from. Your documents are private to you.
+  <p class="eyebrow">Reading room</p>
+  <h2>Ask your PDFs questions, and see <span class="hl">exactly where</span> each answer came from</h2>
+  <p class="lead">
+    Upload a PDF and ask in plain English. The answer is written as you watch, and every claim
+    carries a numbered citation that opens the page with the passage marked.
   </p>
-
   <div class="actions">
     <button type="button" (click)="signIn()">Sign in</button>
     <button type="button" class="secondary" (click)="createAccount()">Create an account</button>
   </div>
-  <p class="hint">You can also sign in with GitHub on the next page, if it's set up.</p>
+  <p class="hint">You can also sign in with GitHub on the next page, if it's set up. No PDF to hand? There's a sample to try once you're in.</p>
+
+  <ol class="steps">
+    <li>
+      <span class="page-ref">01</span>
+      <h3>Upload</h3>
+      <p>PDFs are read in the background, page by page. Your documents are private to you.</p>
+    </li>
+    <li>
+      <span class="page-ref">02</span>
+      <h3>Ask</h3>
+      <p>The answer uses only your documents, and says so when they don't contain it.</p>
+    </li>
+    <li>
+      <span class="page-ref">03</span>
+      <h3>Check</h3>
+      <p>Click a <span class="cite-badge">2</span> to open the source page with the passage highlighted.</p>
+    </li>
+  </ol>
 
   <p class="note">
     This is a portfolio demo running on free services. Answers are written by Google's Gemini

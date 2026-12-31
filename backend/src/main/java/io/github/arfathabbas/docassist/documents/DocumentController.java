@@ -1,13 +1,21 @@
 package io.github.arfathabbas.docassist.documents;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import io.github.arfathabbas.docassist.ingestion.IngestionService;
 import io.github.arfathabbas.docassist.ingestion.RejectedPdfException;
+import io.github.arfathabbas.docassist.ingestion.SampleDocument;
 import io.github.arfathabbas.docassist.security.CurrentUser;
+import io.github.arfathabbas.docassist.storage.FileStorage;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -40,13 +48,17 @@ class DocumentController {
     private final DocumentStore store;
     private final DocumentService documents;
     private final DocumentEvents events;
+    private final SampleDocument sample;
+    private final FileStorage storage;
 
     DocumentController(IngestionService ingestion, DocumentStore store, DocumentService documents,
-            DocumentEvents events) {
+            DocumentEvents events, SampleDocument sample, FileStorage storage) {
         this.ingestion = ingestion;
         this.store = store;
         this.documents = documents;
         this.events = events;
+        this.sample = sample;
+        this.storage = storage;
     }
 
     /**
@@ -61,6 +73,39 @@ class DocumentController {
             throw new RejectedPdfException("The file is empty.");
         }
         return ingestion.submit(CurrentUser.require(), displayName(file.getOriginalFilename()), file.getBytes());
+    }
+
+    /**
+     * Adds the sample PDF to the user's documents: 202 with the queued document, or 200 with
+     * the one they already have.
+     */
+    @PostMapping("/sample")
+    ResponseEntity<DocumentSummary> addSample() {
+        SampleDocument.Added added = sample.addFor(CurrentUser.require());
+        return ResponseEntity.status(added.created() ? HttpStatus.ACCEPTED : HttpStatus.OK).body(added.document());
+    }
+
+    /**
+     * The original PDF, for the viewer. Streamed from storage, not held in memory. Not cached
+     * by the browser: the URL is the same for everyone signed in on that browser, and the
+     * viewer keeps its own copy while the page is open.
+     */
+    @GetMapping("/{id}/file")
+    ResponseEntity<InputStreamResource> file(@PathVariable UUID id) {
+        String user = CurrentUser.require();
+        Optional<DocumentSummary> document = store.find(user, id);
+        Optional<String> key = store.storageKey(user, id);
+        if (document.isEmpty() || key.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .contentLength(document.get().sizeBytes())
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.inline().filename(document.get().filename(), StandardCharsets.UTF_8)
+                                .build().toString())
+                .cacheControl(CacheControl.noStore())
+                .body(new InputStreamResource(storage.open(key.get())));
     }
 
     @GetMapping
