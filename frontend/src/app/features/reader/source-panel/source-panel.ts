@@ -59,6 +59,12 @@ export class SourcePanel {
     this.page.set(Math.min(Math.max(1, page), last));
   }
 
+  /** The button disappears once there, so focus moves to the heading rather than being lost. */
+  protected backToCitedPage(): void {
+    this.go(this.citation().page);
+    this.heading().nativeElement.focus();
+  }
+
   protected async openWholePdf(): Promise<void> {
     this.openError.set(false);
     try {

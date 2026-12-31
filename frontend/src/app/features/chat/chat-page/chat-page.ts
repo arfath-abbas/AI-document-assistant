@@ -35,6 +35,29 @@ export class ChatPage implements OnInit {
     this.documents.documents().some((d) => d.filename === SAMPLE_FILENAME && d.status === 'READY'),
   );
 
+  /**
+   * Told to screen readers (polite live region): when the answer is being looked for and when
+   * it's complete. The streamed text itself isn't announced word by word, which would be noise.
+   */
+  protected readonly announcement = computed(() => {
+    const turn = this.chat.turns().at(-1);
+    switch (turn?.status) {
+      case 'streaming':
+        return 'Searching your documents.';
+      case 'done': {
+        if (!turn.found) {
+          return 'Answer complete: not found in your documents.';
+        }
+        const sources = turn.citations.length;
+        return `Answer complete, with ${sources} ${sources === 1 ? 'source' : 'sources'}.`;
+      }
+      case 'stopped':
+        return 'Stopped.';
+      default:
+        return ''; // errors are announced by their own alert
+    }
+  });
+
   /** Where focus was before the viewer opened, to go back there when it closes. */
   private returnFocusTo: HTMLElement | null = null;
 

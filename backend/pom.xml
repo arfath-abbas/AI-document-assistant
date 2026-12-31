@@ -22,6 +22,7 @@
         <djl.version>0.36.0</djl.version>
         <awssdk.version>2.61.10</awssdk.version>
         <jacoco.version>0.8.16</jacoco.version>
+        <springdoc.version>3.3.1</springdoc.version>
     </properties>
     <dependencyManagement>
         <dependencies>
@@ -80,6 +81,12 @@
         <dependency>
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-starter-model-google-genai</artifactId>
+        </dependency>
+        <!-- API description (OpenAPI 3.1) at /v3/api-docs and a browsable Swagger UI -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>${springdoc.version}</version>
         </dependency>
         <!-- Fallback chat model: Groq's OpenAI-compatible API. The plain module, not the starter:
              only one chat model is auto-configured (spring.ai.model.chat), so this one is built
@@ -156,12 +163,12 @@
             <artifactId>awaitility</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- Testcontainers needs it, but DJL's dependency on commons-compress wins Maven's
-             version choice and that one doesn't bring it along -->
+        <!-- springdoc (Swagger UI) and Testcontainers need it, but DJL's dependency on
+             commons-compress wins Maven's version choice and that one doesn't bring it along.
+             Not test-only: the app itself fails to start without it (found running the jar). -->
         <dependency>
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-lang3</artifactId>
-            <scope>test</scope>
         </dependency>
     </dependencies>
     <build>
@@ -192,6 +199,33 @@
                         <goals>
                             <goal>report</goal>
                         </goals>
+                    </execution>
+                    <!-- The agreed quality bar: the build fails below 80% of instructions or branches covered -->
+                    <execution>
+                        <id>check</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>INSTRUCTION</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.80</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.80</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
                     </execution>
                 </executions>
             </plugin>

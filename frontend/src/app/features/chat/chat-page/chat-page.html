@@ -10,6 +10,7 @@
   <app-document-panel class="pane library" />
 
   <section class="pane conversation" aria-label="Conversation">
+    <p class="visually-hidden" aria-live="polite">{{ announcement() }}</p>
     <div class="turns">
       @for (turn of chat.turns(); track turn.id) {
         <app-chat-turn [turn]="turn" [activeNumber]="activeNumber(turn)" (sourceOpened)="openSource(turn, $event)" />

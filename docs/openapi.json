@@ -1,0 +1,438 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "description" : "Upload PDFs, ask questions about them and get answers with citations to the page and passage they came from. Every user only sees their own documents.\n\nErrors are RFC 9457 problem details (`application/problem+json`) whose `detail` is written for users. Free-demo limits answer 429 (questions, with `Retry-After`) or 409 (documents), with `limit` naming which one.",
+    "title" : "AI Document Assistant API",
+    "version" : "1"
+  },
+  "servers" : [ {
+    "url" : "/"
+  } ],
+  "security" : [ {
+    "keycloak" : [ ]
+  } ],
+  "tags" : [ {
+    "description" : "The signed-in user's PDFs: upload, processing progress, original files",
+    "name" : "Documents"
+  }, {
+    "description" : "Answers from the user's documents, with citations",
+    "name" : "Questions"
+  }, {
+    "description" : "What the user has used of the free demo's limits",
+    "name" : "Usage"
+  } ],
+  "paths" : {
+    "/api/documents" : {
+      "get" : {
+        "description" : "Newest first.",
+        "operationId" : "list",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/DocumentSummary"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "List the user's documents",
+        "tags" : [ "Documents" ]
+      },
+      "post" : {
+        "description" : "Form field 'file', at most 20 MB and 300 pages. 202 with the queued document; processing continues in the background. 422 for unusable files, 409 when the user has the most documents allowed.",
+        "operationId" : "upload",
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "type" : "object",
+                "properties" : {
+                  "file" : {
+                    "type" : "string",
+                    "format" : "binary"
+                  }
+                },
+                "required" : [ "file" ]
+              }
+            }
+          }
+        },
+        "responses" : {
+          "202" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DocumentSummary"
+                }
+              }
+            },
+            "description" : "Accepted"
+          }
+        },
+        "summary" : "Upload a PDF",
+        "tags" : [ "Documents" ]
+      }
+    },
+    "/api/documents/events" : {
+      "get" : {
+        "description" : "Server-Sent Events: 'ready' once live, then a 'document' event (same JSON as the list) for every change. Ends after 30 minutes; reconnect then.",
+        "operationId" : "events",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "text/event-stream" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "The event stream"
+          }
+        },
+        "summary" : "Follow document changes live",
+        "tags" : [ "Documents" ]
+      }
+    },
+    "/api/documents/sample" : {
+      "post" : {
+        "description" : "202 when added, 200 with the existing one if the user already has it.",
+        "operationId" : "addSample",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DocumentSummary"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Add the sample PDF",
+        "tags" : [ "Documents" ]
+      }
+    },
+    "/api/documents/{id}" : {
+      "delete" : {
+        "description" : "With its passages and original file, in any status.",
+        "operationId" : "delete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "summary" : "Delete a document",
+        "tags" : [ "Documents" ]
+      },
+      "get" : {
+        "operationId" : "get",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DocumentSummary"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Get one document",
+        "tags" : [ "Documents" ]
+      }
+    },
+    "/api/documents/{id}/file" : {
+      "get" : {
+        "description" : "Streamed inline, not cached by the browser.",
+        "operationId" : "file",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/pdf" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "binary"
+                }
+              }
+            },
+            "description" : "The PDF"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "binary"
+                }
+              }
+            },
+            "description" : "No such document for this user"
+          }
+        },
+        "summary" : "Download the original PDF",
+        "tags" : [ "Documents" ]
+      }
+    },
+    "/api/questions" : {
+      "post" : {
+        "description" : "For scripts. 429 when a question limit is reached, 503 when the answer service is unavailable.",
+        "operationId" : "ask",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/QuestionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Answer"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Ask a question (one reply)",
+        "tags" : [ "Questions" ]
+      }
+    },
+    "/api/questions/stream" : {
+      "post" : {
+        "description" : "Server-Sent Events: 'token' events {text}, then one 'done' event (same JSON as the one-reply answer) or one 'error' event {message}. Limits are checked before streaming starts (429 problem details).",
+        "operationId" : "stream",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/QuestionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "text/event-stream" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "The event stream"
+          }
+        },
+        "summary" : "Ask a question (streamed)",
+        "tags" : [ "Questions" ]
+      }
+    },
+    "/api/usage" : {
+      "get" : {
+        "operationId" : "usage",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Usage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Today's usage and the limits",
+        "tags" : [ "Usage" ]
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "Answer" : {
+        "type" : "object",
+        "properties" : {
+          "answer" : {
+            "type" : "string"
+          },
+          "citations" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Citation"
+            }
+          },
+          "found" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "Citation" : {
+        "type" : "object",
+        "properties" : {
+          "documentId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "filename" : {
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        }
+      },
+      "DocumentSummary" : {
+        "type" : "object",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "error" : {
+            "type" : "string"
+          },
+          "filename" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "pageCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "passageCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "progressDone" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "progressTotal" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "sizeBytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "QUEUED", "READING", "EMBEDDING", "READY", "FAILED" ]
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "QuestionRequest" : {
+        "type" : "object",
+        "properties" : {
+          "documentIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            },
+            "maxItems" : 50,
+            "minItems" : 0
+          },
+          "question" : {
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "question" ]
+      },
+      "Usage" : {
+        "type" : "object",
+        "properties" : {
+          "demoQuotaUsedUp" : {
+            "type" : "boolean"
+          },
+          "documents" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "documentsMax" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "questionsAsked" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "questionsPerDay" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "resetsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      }
+    },
+    "securitySchemes" : {
+      "keycloak" : {
+        "bearerFormat" : "JWT",
+        "description" : "A Keycloak access token for the docassist realm (audience docassist-api).",
+        "scheme" : "bearer",
+        "type" : "http"
+      }
+    }
+  }
+}

@@ -17,7 +17,7 @@
   </button>
 </nav>
 @if (page() !== citation().page) {
-  <button type="button" class="ghost back" (click)="go(citation().page)">Back to the cited page {{ citation().page }}</button>
+  <button type="button" class="ghost back" (click)="backToCitedPage()">Back to the cited page {{ citation().page }}</button>
 }
 
 <div class="viewer">

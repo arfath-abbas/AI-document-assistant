@@ -5,6 +5,11 @@ import java.util.Map;
 import java.util.UUID;
 
 import io.github.arfathabbas.docassist.security.CurrentUser;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -18,6 +23,7 @@ import reactor.core.publisher.Flux;
 
 @RestController
 @RequestMapping("/api/questions")
+@Tag(name = "Questions", description = "Answers from the user's documents, with citations")
 class QuestionController {
 
     private final AnswerService answers;
@@ -40,6 +46,7 @@ class QuestionController {
     }
 
     /** Answers a question in one reply. Used by scripts and quality measurements. */
+    @Operation(summary = "Ask a question (one reply)", description = "For scripts. 429 when a question limit is reached, 503 when the answer service is unavailable.")
     @PostMapping
     Answer ask(@Valid @RequestBody QuestionRequest request) {
         return answers.answer(CurrentUser.require(), request.question().strip(), request.documentIdsOrAll());
@@ -53,6 +60,9 @@ class QuestionController {
      * <p>A POST, so the browser reads it with {@code fetch} (the built-in {@code EventSource}
      * only does GET and can't send an Authorization header, needed from milestone 4).
      */
+    @Operation(summary = "Ask a question (streamed)", description = "Server-Sent Events: 'token' events {text}, then one 'done' event (same JSON as the one-reply answer) or one 'error' event {message}. Limits are checked before streaming starts (429 problem details).")
+    @ApiResponse(responseCode = "200", description = "The event stream",
+            content = @Content(mediaType = "text/event-stream", schema = @Schema(type = "string")))
     @PostMapping(path = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     Flux<ServerSentEvent<Object>> stream(@Valid @RequestBody QuestionRequest request) {
         return answers.stream(CurrentUser.require(), request.question().strip(), request.documentIdsOrAll())

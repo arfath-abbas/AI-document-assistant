@@ -4,7 +4,7 @@ Upload PDFs, ask questions in plain English, and get answers that stream in word
 
 Built with Angular, Spring Boot, Spring AI, Postgres + pgvector and Keycloak, on free tiers only.
 
-> **Status:** milestone 7. Sign in (or create an account, or use GitHub), upload PDFs or try the sample, ask questions and watch the answer stream in; clicking a citation opens the PDF page beside the answer with the passage highlighted. Light and dark themes, and a phone layout. Every user only ever sees their own documents. Answer quality is measured on a fixed question set, and CI fails if search gets worse. Free-tier limits with clear messages, a backup model when Gemini is out of quota, and clean-up of abandoned accounts' files. End-to-end tests and hosting follow. Planned design and decisions: [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md).
+> **Status:** milestone 8. Sign in (or create an account, or use GitHub), upload PDFs or try the sample, ask questions and watch the answer stream in; clicking a citation opens the PDF page beside the answer with the passage highlighted. Light and dark themes, and a phone layout. Every user only ever sees their own documents. Answer quality is measured on a fixed question set, and CI fails if search gets worse. Free-tier limits with clear messages, a backup model when Gemini is out of quota, and clean-up of abandoned accounts' files. Tested end to end in a real browser, with accessibility checks; API described in OpenAPI. Hosting follows. Planned design and decisions: [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md).
 
 ## How it works so far
 
@@ -33,6 +33,10 @@ Built with Angular, Spring Boot, Spring AI, Postgres + pgvector and Keycloak, on
 
 Quality numbers are from 65 questions about three public-domain government PDFs (`eval/`). How they're measured, what still goes wrong, and why hybrid search and header removal were kept: [`docs/evaluation.md`](docs/evaluation.md).
 
+| Backend memory (`-Xmx512m`) | ~450 MB idle, 676 MB at peak while processing the 36-page sample and answering; the Java heap itself is under 100 MB, most of the rest is the embedding model and ONNX Runtime |
+| Lighthouse, welcome page (production build, gzip) | Mobile: performance 95, accessibility 100, best practices 100, SEO 100. Desktop: 100 / 100 / 100 / 100 |
+| Download size | 87 kB (gzipped) to first screen; the reading room adds 35 kB, the PDF viewer 112 kB the first time a source is opened |
+
 Laptop: AMD Ryzen AI 9 HX PRO 375, JDK 25. Re-measured on the server later.
 
 ## Layout
@@ -44,6 +48,7 @@ Laptop: AMD Ryzen AI 9 HX PRO 375, JDK 25. Re-measured on the server later.
 | `keycloak` | The `docassist` realm (login settings), loaded by Keycloak on first start |
 | `docker-compose.yml` | Postgres with pgvector, SeaweedFS (S3-compatible file storage) and Keycloak for local development |
 | `scripts` | `dev-up.ps1` / `dev-down.ps1`: the same services with plain Podman on Windows (no compose tool needed); `keycloak-github.ps1`: adds GitHub sign-in |
+| `e2e` | Playwright end-to-end tests of the whole app, with accessibility checks |
 | `eval` | Question set with known answers, and the public-domain PDFs it's about |
 | `docs` | Project notes, decisions and the evaluation write-up |
 
@@ -101,9 +106,12 @@ Keycloak reads `keycloak/docassist-realm.json` only when the realm doesn't exist
 ## Tests
 
 ```sh
-cd backend && ./mvnw verify          # unit + Testcontainers tests (needs Podman/Docker running) + JaCoCo report
+cd backend && ./mvnw verify          # unit + Testcontainers tests (needs Podman/Docker running); fails below 80% coverage
 cd frontend && npm test -- --watch=false
+cd e2e && npm ci && npx playwright install chromium && npx playwright test   # end-to-end, see below
 ```
+
+**End-to-end tests** (`e2e/`, Playwright) drive the whole app in a real browser: sign up through Keycloak's registration page, upload a PDF and wait for processing, ask and read the streamed answer, open the cited page and check the passage is marked, page through the PDF, ask something the document can't answer, remove the document, switch themes, use the sample PDF, check two users can't see each other's documents (also by calling the API with the other user's token), and the phone layout. Every screen is checked with [axe](https://github.com/dequelabs/axe-core) for WCAG 2.2 A/AA problems in both themes. They need the helper services running (`podman compose up -d` or `scripts/dev-up.ps1`) and start the backend and Angular dev server themselves; the backend runs with a predictable stand-in for Gemini (`E2eApplication`, via `spring-boot:test-run`), so no API key is needed. `PW_CHANNEL=msedge` uses an installed Edge instead of downloading Chromium. Test accounts are named `e2e-…`.
 
 Backend tests use real Postgres + pgvector, SeaweedFS and Keycloak containers and the real embedding model; only Gemini is replaced by a scripted stand-in, so tests need no API key. Most tests sign in with tokens made by the test itself (signed with a key it serves the way Keycloak does); one test starts the real Keycloak from the realm file and checks the app accepts the tokens it issues. Isolation tests check that one user can't list, open, delete, search or cite another's documents, and that the database hides other users' rows even from an unfiltered query. The queue tests run 8 workers claiming at once and check none get the same job; one test runs the real web server and worker to check that progress and answer pieces reach the client as they happen, and only the owner's progress.
 
@@ -113,4 +121,8 @@ Backend tests use real Postgres + pgvector, SeaweedFS and Keycloak containers an
 cd backend && ./mvnw test -Dtest=AnswerEvaluationIntegrationTest -Ddocassist.eval.answers=true   # needs GEMINI_API_KEY, ~18 min
 ```
 
-CI runs both on every push and pull request (`.github/workflows/ci.yml`), with the backend tested on both x64 and arm64.
+CI runs all of these on every push and pull request (`.github/workflows/ci.yml`): the backend on both x64 and arm64, the frontend, and the end-to-end tests against the compose services. The end-to-end job also starts the packaged jar on its own, since tests run with the test classpath and can miss a dependency only the jar lacks (it happened once).
+
+## API
+
+The API is described in OpenAPI 3.1: [`docs/openapi.json`](docs/openapi.json) (kept in step by a test), or live at http://localhost:8090/v3/api-docs with Swagger UI at http://localhost:8090/swagger-ui.html. Every `/api` call needs a Keycloak access token (`Authorization: Bearer …`). Errors are RFC 9457 problem details whose `detail` is written for users.

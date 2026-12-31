@@ -1,0 +1,14 @@
+# The app as run for the Playwright end-to-end tests (see E2eApplication)
+spring:
+  ai:
+    model:
+      # The predictable stand-in from E2eApplication answers instead of Gemini
+      chat: none
+docassist:
+  chat:
+    fallback:
+      api-key: ""
+  ingestion:
+    poll-interval: 500ms
+  cleanup:
+    enabled: false

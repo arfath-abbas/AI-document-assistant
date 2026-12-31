@@ -61,6 +61,14 @@ spring:
 server:
   # 8080/8081 are used by the trading-dashboard services, so both projects can run side by side
   port: ${SERVER_PORT:8090}
+springdoc:
+  # Public on purpose: it's a portfolio project, and the description holds nothing secret
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+  # Sorted output, so docs/openapi.json only changes when the API does
+  writer-with-order-by-keys: true
 management:
   endpoints:
     web:

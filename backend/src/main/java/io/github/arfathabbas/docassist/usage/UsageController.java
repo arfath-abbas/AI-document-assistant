@@ -4,6 +4,8 @@ import java.time.Instant;
 
 import io.github.arfathabbas.docassist.documents.DocumentStore;
 import io.github.arfathabbas.docassist.security.CurrentUser;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -11,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** What the user has used of the free demo's limits, so the UI can show what's left. */
 @RestController
 @RequestMapping("/api/usage")
+@Tag(name = "Usage", description = "What the user has used of the free demo's limits")
 class UsageController {
 
     /**
@@ -35,6 +38,7 @@ class UsageController {
         this.limits = limits;
     }
 
+    @Operation(summary = "Today's usage and the limits")
     @GetMapping
     Usage usage() {
         String user = CurrentUser.require();
